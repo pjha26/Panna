@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardList, Download, Expand, FileText, GraduationCap, Leaf, Pencil, Share2, X } from 'lucide-react'
+import '@fontsource/noto-sans-devanagari/400.css'
+import { TeacherEditor } from './TeacherEditor'
+import { downloadFile, exportWorksheetPdf } from './pdf'
+import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, storeLocalWorksheet, type Region, type Worksheet } from './worksheet'
+import './styles.css'
+
+function WorksheetImage({ worksheet, highlight }: { worksheet: Worksheet; highlight?: Region }) {
+  return <div className="paper">
+    <img src={worksheet.image} alt={`Original worksheet: ${worksheet.title}`} />
+    {highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
+  </div>
+}
+
+function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: boolean }) {
+  const [answers, setAnswers] = useState(() => loadAnswers(worksheet.id))
+  const [index, setIndex] = useState(0)
+  const [file, setFile] = useState<File>()
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(true)
+  const [aspect, setAspect] = useState<number>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const clearDialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const userNavigated = useRef(false)
+  const count = worksheet.questions.length
+  const question = worksheet.questions[index]
+  const completed = worksheet.questions.filter(item => answers[item.id]?.trim()).length
+  const canShare = Boolean(file && navigator.canShare?.({ files: [file] }))
+
+  useEffect(() => {
+    try { storeAnswers(worksheet.id, answers); setSaved(true) } catch { setSaved(false) }
+  }, [worksheet.id, answers])
+
+  useEffect(() => {
+    if (userNavigated.current) heading.current?.focus()
+  }, [index])
+
+  function goTo(next: number) {
+    if (index === next) return
+    userNavigated.current = true
+    setIndex(next)
+    setError('')
+    setStatus('')
+  }
+
+  async function makePdf() {
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      const result = await exportWorksheetPdf(worksheet, answers)
+      setFile(result)
+      downloadFile(result)
+      setStatus('Your completed worksheet is ready.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The PDF could not be created.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sharePdf() {
+    if (!file) return
+    try { await navigator.share({ files: [file], title: worksheet.title }) } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError('Sharing was unavailable. You can send the downloaded PDF instead.')
+    }
+  }
+
+  const crop = question?.questionRegion
+  return <main className="student-layout">
+    <aside className="progress-pane pane">
+      <div className="aside-heading"><ClipboardList size={18} aria-hidden="true" /><h2>Progress</h2></div>
+      <div className="progress-score"><strong>{completed} of {count}</strong><span>answered</span></div>
+      <progress value={completed} max={count} aria-label="Questions answered" />
+      <nav className="question-list" aria-label="Jump to question">
+        {worksheet.questions.map((item, position) => {
+          const done = Boolean(answers[item.id]?.trim())
+          return <button key={item.id} className={position === index ? 'question-link current' : 'question-link'} aria-current={position === index ? 'step' : undefined}
+            aria-label={`Question ${position + 1}${done ? ', answered' : ', unanswered'}`} onClick={() => goTo(position)}>
+            <span className={done ? 'step-number done' : 'step-number'}>{done ? <Check size={14} aria-hidden="true" /> : position + 1}</span>
+            <span>Question {position + 1}</span>
+          </button>
+        })}
+      </nav>
+      <button className="link-button review-link" onClick={() => goTo(count)}><FileText size={15} aria-hidden="true" /> Review answers</button>
+      {completed > 0 && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
+    </aside>
+    <section className="task">
+      <h1>{worksheet.title}</h1>
+      <p className="task-description">{sample ? 'Read each question and write a short answer.' : 'Work through the questions at your own pace.'}</p>
+      {question ? <div className="question-card pane">
+        <div className="question-meta"><span><Pencil size={15} aria-hidden="true" /> Question {index + 1} of {count}</span>
+          <button className="link-button mobile-preview" onClick={() => dialog.current?.showModal()}><Expand size={15} aria-hidden="true" /> Full page</button></div>
+        <h2 ref={heading} tabIndex={-1}>{question.prompt}</h2>
+        {!sample && crop && <div className="question-crop" style={{ aspectRatio: (aspect ?? 0.77) * crop.width / crop.height }}>
+          <img src={worksheet.image} alt="" onLoad={event => setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)} style={{
+            width: `${100 / crop.width}%`, left: `${-crop.x / crop.width * 100}%`, top: `${-crop.y / crop.height * 100}%`,
+          }} />
+        </div>}
+        <label className="field-label" htmlFor="student-answer">Your answer</label>
+        <textarea id="student-answer" value={answers[question.id] ?? ''} maxLength={1200} placeholder="Type your answer here…" onChange={event => {
+          const value = event.target.value
+          setAnswers(current => ({ ...current, [question.id]: value }))
+          setFile(undefined)
+        }} />
+        <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> Draft saved on this device</> : 'Draft could not be saved. Keep this tab open.'}</p>
+        <div className="question-actions">
+          <button className="secondary" disabled={index === 0} onClick={() => goTo(index - 1)}><ArrowLeft size={17} aria-hidden="true" /> Back</button>
+          <button className="primary" onClick={() => goTo(index + 1)}>{index === count - 1 ? 'Review answers' : 'Next question'} <ArrowRight size={17} aria-hidden="true" /></button>
+        </div>
+      </div> : <div className="question-card pane">
+        <h2 ref={heading} tabIndex={-1}>Review your answers</h2>
+        <p className="muted">{completed === count ? 'All questions answered.' : `${count - completed} unanswered. You can go back or download as is.`}</p>
+        <ol className="review-list">
+          {worksheet.questions.map((item, position) => <li key={item.id}>
+            <div><strong>{item.prompt}</strong><p>{answers[item.id]?.trim() || 'Unanswered'}</p></div>
+            <button className="secondary small" aria-label={`Edit answer ${position + 1}`} onClick={() => goTo(position)}>Edit</button>
+          </li>)}
+        </ol>
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {status && <p className="draft-status" role="status"><Check size={15} aria-hidden="true" />{status}</p>}
+        <div className="question-actions review-actions">
+          <button className="primary" disabled={busy} onClick={() => void makePdf()}><Download size={17} aria-hidden="true" /> {busy ? 'Creating PDF…' : 'Download PDF'}</button>
+          {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
+        </div>
+      </div>}
+    </section>
+    <aside className="preview-pane">
+      <div className="aside-heading"><FileText size={18} aria-hidden="true" /><h2>Original worksheet</h2></div>
+      <button className="preview-button" aria-label="Open full worksheet" onClick={() => dialog.current?.showModal()}>
+        <WorksheetImage worksheet={worksheet} highlight={question?.questionRegion} />
+      </button>
+      <button className="link-button preview-link" onClick={() => dialog.current?.showModal()}><Expand size={15} aria-hidden="true" /> View full page</button>
+    </aside>
+    <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title">
+      <div className="dialog-heading"><h2 id="preview-dialog-title">Original worksheet</h2><button className="icon-button" aria-label="Close worksheet" onClick={() => dialog.current?.close()}><X size={21} /></button></div>
+      <WorksheetImage worksheet={worksheet} highlight={question?.questionRegion} />
+    </dialog>
+    <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
+      <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers for this worksheet will be removed from this device.</p>
+      <div className="question-actions"><button className="secondary" onClick={() => clearDialog.current?.close()}>Cancel</button><button className="primary" onClick={() => {
+        setAnswers({}); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
+      }}>Clear draft</button></div>
+    </dialog>
+  </main>
+}
+
+function App() {
+  const [sample, setSample] = useState<Worksheet>()
+  const [custom, setCustom] = useState(loadLocalWorksheet)
+  const [mode, setMode] = useState<'sample' | 'custom' | 'teacher'>('sample')
+  const [error, setError] = useState(false)
+  useEffect(() => { void createSample().then(setSample, () => setError(true)) }, [])
+  const worksheet = mode === 'custom' ? custom : sample
+
+  return <>
+    <header className="site-header">
+      <div className="header-inner">
+        <button className="brand" onClick={() => setMode('sample')}><span className="brand-mark"><BookOpen size={22} aria-hidden="true" /></span><span>Page by Page</span></button>
+        <nav className="main-nav" aria-label="Workspace">
+          <button className={mode !== 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode !== 'teacher' ? 'page' : undefined}
+            onClick={() => { if (mode === 'teacher') setMode(custom ? 'custom' : 'sample') }}><Leaf size={16} aria-hidden="true" /> Student view</button>
+          <button className={mode === 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode === 'teacher' ? 'page' : undefined}
+            onClick={() => setMode('teacher')}><GraduationCap size={18} aria-hidden="true" /> Teacher studio</button>
+        </nav>
+      </div>
+    </header>
+    {mode === 'teacher' ? <TeacherEditor initial={custom} onOpen={next => {
+      storeLocalWorksheet(next)
+      setCustom(next)
+      setMode('custom')
+    }} /> : worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} /> :
+      <main className="loading-state" role="status">{error ? 'The sample worksheet could not be opened. You can upload your own in Teacher studio.' : 'Opening worksheet…'}</main>}
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
