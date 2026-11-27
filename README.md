@@ -29,6 +29,7 @@ npm run build
 - **My worksheets** keeps worksheets saved on this device. Search by title, sort by name or recent edits, organize worksheets into folders, and restore worksheets from Trash.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 - Use **More export options** to open the printable PDF or download an individual completed page as a PNG.
+- With two or more saved worksheets, choose **Send several worksheets** to combine selected work into one PDF. You can share the file with the device share menu or download it and attach it to an email draft.
 
 ## Google Drive import
 

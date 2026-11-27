@@ -11,6 +11,7 @@ import { Dictation } from './Dictation'
 import { DriveImport } from './DriveImport'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
+import { WorksheetBatch } from './WorksheetBatch'
 import { WorksheetMarkup } from './WorksheetMarkup'
 import { loadMarkup, storeMarkup, type Mark } from './markup'
 import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
@@ -490,6 +491,7 @@ function App() {
             </select>
           </label>}
         </details>
+        {localWorksheets.length > 1 && <WorksheetBatch worksheets={localWorksheets.map(entry => entry.worksheet)} />}
         {quickMessage && <p className="field-help" role="status">{quickMessage}</p>}
       </> : undefined} /> :
       <main className="loading-state" role="status">{error ? 'The sample worksheet could not be opened. You can upload your own in Teacher studio.' : 'Opening worksheet…'}</main>}
