@@ -18,6 +18,7 @@ npm run build
 - Use **Read question aloud** to hear the question through the browser's speech engine. Voice availability depends on the device.
 - **Dictate your answer** appends speech to the current draft on browsers with on-device recognition. English and Hindi language packs depend on the browser. Microphone audio is processed on the device.
 - Open **Full worksheet** to draw, highlight, or place text on the original page. Choose the text color and size, then edit or move it from **Edit text on this page**. Marks save on this device and appear in the exported PDF. Use **Browse** to scroll and **Undo mark** or **Redo mark** to revise.
+- Open **Page display** to zoom in or choose a different page color. These preferences are for reading on screen. The PDF preserves the original page colors.
 - In the sample's Garden Lab, predict what will happen, change the light or water, and run the two-pot model. Choose **Write what you noticed** to return to the answer. Teacher-uploaded worksheets have general prompts for noticing, connecting, and explaining.
 - In Teacher studio, import a JPG, PNG, or PDF up to 8 MB and 12 pages. For each question, choose its page, enter its text, and mark the question and answer areas. Students can browse the full worksheet and export all pages in their original order.
 - Add worksheets from the file picker, drop a file onto the upload area, take a photo on a supported phone, or start from blank, lined, or grid paper.

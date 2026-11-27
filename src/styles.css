@@ -390,3 +390,13 @@ dialog::backdrop { background: #172d24a1; }
 .library-fields .field-label { max-width: 100%; }
 .library-management { margin-top: .65rem; }
 .library-management summary { color: var(--accent-dark); font-size: .85rem; }
+.page-view-options { padding: .45rem .75rem; }
+.page-view-options summary { color: var(--accent-dark); font-size: .85rem; }
+.worksheet-viewport:not([data-zoom="fit"]) { max-height: 65vh; overflow: auto; }
+.worksheet-viewport:focus-visible { outline: 3px solid #578445; outline-offset: 3px; }
+.preview-dialog .worksheet-viewport[data-zoom="150"] .paper { width: 150%; }
+.preview-dialog .worksheet-viewport[data-zoom="200"] .paper { width: 200%; }
+.preview-dialog .worksheet-viewport:not([data-zoom="fit"]) .paper img { width: 100%; max-height: none; }
+[data-tone="contrast"] > img { filter: grayscale(1) contrast(1.55); }
+[data-tone="warm"] > img { filter: sepia(.36) brightness(.98); }
+[data-tone="cool"] > img { filter: sepia(.35) hue-rotate(155deg) brightness(.98); }

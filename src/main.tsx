@@ -25,6 +25,17 @@ const sampleHints = [
   'एक काम चुनो। सोचो कि उससे पौधे को कैसे मदद मिलेगी।',
   'Think of someone at your school. What might the garden help them do or learn?',
 ]
+const worksheetTones = { original: 'Original', contrast: 'Black and white', warm: 'Warm paper', cool: 'Cool paper' }
+type WorksheetTone = keyof typeof worksheetTones
+const toneKey = 'panna:worksheet-tone'
+
+function loadTone(): WorksheetTone {
+  try {
+    const value = localStorage.getItem(toneKey)
+    if (value && Object.hasOwn(worksheetTones, value)) return value as WorksheetTone
+  } catch { /* Use the original page colors when preferences are unavailable. */ }
+  return 'original'
+}
 
 function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: boolean }) {
   const [answers, setAnswers] = useState(() => loadAnswers(worksheet.id))
@@ -40,6 +51,8 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   const [saved, setSaved] = useState(true)
   const [aspect, setAspect] = useState<{ image: string; ratio: number }>()
   const [openPage, setOpenPage] = useState(0)
+  const [tone, setTone] = useState(loadTone)
+  const [zoom, setZoom] = useState('fit')
   const dialog = useRef<HTMLDialogElement>(null)
   const clearDialog = useRef<HTMLDialogElement>(null)
   const answerField = useRef<HTMLTextAreaElement>(null)
@@ -138,7 +151,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <div className="question-copy" key={question.id}>
           <div className="question-meta"><Pencil size={16} aria-hidden="true" /> Question {index + 1} of {count}{pages.length > 1 && ` · Page ${questionPage + 1}`}</div>
           <h2 ref={heading} tabIndex={-1} lang={sample && index === 3 ? 'hi' : undefined}>{question.prompt}</h2>
-          {!sample && crop && <div className="question-crop" style={{ aspectRatio: questionAspect * crop.width / crop.height }}>
+          {!sample && crop && <div className="question-crop" data-tone={tone} style={{ aspectRatio: questionAspect * crop.width / crop.height }}>
             <img src={questionImage} alt="" onLoad={event => setAspect({
               image: questionImage, ratio: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight,
             })} style={{
@@ -204,8 +217,24 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <span role="status">Page {openPage + 1} of {pages.length}</span>
         <button className="secondary small" disabled={openPage === pages.length - 1} onClick={() => setOpenPage(openPage + 1)}>Next page</button>
       </nav>}
+      <details className="page-view-options">
+        <summary>Page display</summary>
+        <div className="library-fields">
+          <label className="field-label">Page color<select value={tone} onChange={event => {
+            const value = event.target.value as WorksheetTone
+            setTone(value)
+            try { localStorage.setItem(toneKey, value) } catch { /* Keep the preference for this session. */ }
+          }}>
+            {Object.entries(worksheetTones).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label className="field-label">Page zoom<select value={zoom} onChange={event => setZoom(event.target.value)}>
+            <option value="fit">Fit page</option><option value="150">150%</option><option value="200">200%</option>
+          </select></label>
+        </div>
+      </details>
       <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
         page={openPage} highlight={openPage === questionPage ? question?.questionRegion : undefined}
+        tone={tone} zoom={zoom}
         marks={marks} canUndo={past.length > 0} canRedo={future.length > 0} saved={marksSaved}
         onChange={reviseMarks} onUndo={() => {
           const last = past.at(-1)

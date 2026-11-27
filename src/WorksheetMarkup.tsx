@@ -5,11 +5,13 @@ import { regionStyle, type Region } from './worksheet'
 
 type TextDraft = Omit<TextMark, 'at'> & { at?: Point; index?: number }
 
-export function WorksheetMarkup({ image, title, page, highlight, marks, onChange, onUndo, onRedo, canUndo, canRedo, saved }: {
+export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, marks, onChange, onUndo, onRedo, canUndo, canRedo, saved }: {
   image: string
   title: string
   page: number
   highlight?: Region
+  tone: string
+  zoom: string
   marks: Mark[]
   onChange: (marks: Mark[]) => void
   onUndo: () => void
@@ -117,7 +119,10 @@ export function WorksheetMarkup({ image, title, page, highlight, marks, onChange
         <button className="link-button" type="button" onClick={() => setTextDraft(undefined)}>Cancel text</button>
       </div>
     </div>}
-    <div className="paper">
+    <div className="worksheet-viewport" data-zoom={zoom}
+      tabIndex={zoom === 'fit' ? undefined : 0} role={zoom === 'fit' ? undefined : 'region'}
+      aria-label={zoom === 'fit' ? undefined : 'Zoomed worksheet page'}>
+    <div className="paper" data-tone={tone}>
       <img src={image} alt={title} draggable={false} onLoad={event =>
         setSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])} />
       {highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
@@ -162,6 +167,7 @@ export function WorksheetMarkup({ image, title, page, highlight, marks, onChange
               strokeLinecap="round" strokeLinejoin="round" />
         })}
       </svg>}
+    </div>
     </div>
     {textNotes.length > 0 && <details className="text-mark-editor">
       <summary>Edit text on this page</summary>
