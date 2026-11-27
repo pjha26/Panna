@@ -9,8 +9,10 @@ import { downloadFile, exportWorksheetPdf } from './pdf'
 import { ReadAloud } from './ReadAloud'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
+import { WorksheetMarkup } from './WorksheetMarkup'
+import { loadMarkup, storeMarkup, MAX_STROKES, type Stroke } from './markup'
 import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
-import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, worksheetPages, type Region, type Worksheet } from './worksheet'
+import { createSample, loadAnswers, loadLocalWorksheet, storeAnswers, worksheetPages, type Worksheet } from './worksheet'
 import './styles.css'
 import './student.css'
 
@@ -23,15 +25,11 @@ const sampleHints = [
   'Think of someone at your school. What might the garden help them do or learn?',
 ]
 
-function WorksheetImage({ image, title, highlight }: { image: string; title: string; highlight?: Region }) {
-  return <div className="paper">
-    <img src={image} alt={title} />
-    {highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
-  </div>
-}
-
 function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: boolean }) {
   const [answers, setAnswers] = useState(() => loadAnswers(worksheet.id))
+  const [strokes, setStrokes] = useState(() => loadMarkup(worksheet.id))
+  const [undone, setUndone] = useState<Stroke[]>([])
+  const [marksSaved, setMarksSaved] = useState(true)
   const [index, setIndex] = useState(0)
   const [file, setFile] = useState<File>()
   const [error, setError] = useState('')
@@ -57,6 +55,9 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   useEffect(() => {
     try { storeAnswers(worksheet.id, answers); setSaved(true) } catch { setSaved(false) }
   }, [worksheet.id, answers])
+  useEffect(() => {
+    try { storeMarkup(worksheet.id, strokes); setMarksSaved(true) } catch { setMarksSaved(false) }
+  }, [worksheet.id, strokes])
 
   useEffect(() => {
     if (userNavigated.current) heading.current?.focus()
@@ -80,7 +81,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     setError('')
     setStatus('')
     try {
-      const result = await exportWorksheetPdf(worksheet, answers)
+      const result = await exportWorksheetPdf(worksheet, answers, strokes)
       setFile(result)
       downloadFile(result)
       setStatus('Your completed worksheet is ready.')
@@ -169,14 +170,14 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <div className="question-actions review-actions">
           <button className="primary" disabled={busy} onClick={() => void makePdf()}><Download size={17} aria-hidden="true" /> {busy ? 'Creating PDF…' : 'Download PDF'}</button>
           {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
-          {completed > 0 && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
+          {(completed > 0 || strokes.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
         </div>
       </div>}
     </section>
     {question ? sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
       <h2>Original worksheet</h2>
       <button className="preview-button" aria-label="Open full worksheet" onClick={showWorksheet}>
-        <WorksheetImage image={pages[0]} title={worksheet.title} />
+        <div className="paper"><img src={pages[0]} alt={worksheet.title} /></div>
       </button>
     </aside>}
     <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title">
@@ -186,13 +187,33 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <span role="status">Page {openPage + 1} of {pages.length}</span>
         <button className="secondary small" disabled={openPage === pages.length - 1} onClick={() => setOpenPage(openPage + 1)}>Next page</button>
       </nav>}
-      <WorksheetImage image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
-        highlight={openPage === questionPage ? question?.questionRegion : undefined} />
+      <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
+        page={openPage} highlight={openPage === questionPage ? question?.questionRegion : undefined}
+        strokes={strokes} canRedo={undone.length > 0} saved={marksSaved}
+        onDraw={stroke => {
+          setStrokes(current => current.length < MAX_STROKES ? [...current, stroke] : current)
+          setUndone([])
+          setFile(undefined)
+        }} onUndo={() => {
+          const last = strokes.at(-1)
+          if (!last) return
+          setStrokes(strokes.slice(0, -1))
+          setUndone([...undone, last])
+          setOpenPage(last.page)
+          setFile(undefined)
+        }} onRedo={() => {
+          const next = undone.at(-1)
+          if (!next) return
+          setStrokes([...strokes, next])
+          setUndone(undone.slice(0, -1))
+          setOpenPage(next.page)
+          setFile(undefined)
+        }} />
     </dialog>
     <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
-      <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers for this worksheet will be removed from this device.</p>
+      <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers and marks for this worksheet will be removed from this device.</p>
       <div className="question-actions"><button className="secondary" onClick={() => clearDialog.current?.close()}>Cancel</button><button className="primary" onClick={() => {
-        setAnswers({}); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
+        setAnswers({}); setStrokes([]); setUndone([]); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
       }}>Clear draft</button></div>
     </dialog>
   </main>

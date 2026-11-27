@@ -1,4 +1,5 @@
 import { loadImage, worksheetPages, type Answers, type Worksheet } from './worksheet'
+import { paintMarkup, type Stroke } from './markup'
 
 function wrapLines(context: CanvasRenderingContext2D, answer: string, width: number) {
   const lines: string[] = []
@@ -42,7 +43,7 @@ function paintAnswers(canvas: HTMLCanvasElement, worksheet: Worksheet, answers: 
   }
 }
 
-export async function exportWorksheetPdf(worksheet: Worksheet, answers: Answers): Promise<File> {
+export async function exportWorksheetPdf(worksheet: Worksheet, answers: Answers, strokes: Stroke[]): Promise<File> {
   const { PDFDocument } = await import('pdf-lib')
   await document.fonts.load('24px "Noto Sans Devanagari"')
   const pdf = await PDFDocument.create()
@@ -54,6 +55,7 @@ export async function exportWorksheetPdf(worksheet: Worksheet, answers: Answers)
     canvas.width = image.naturalWidth
     canvas.height = image.naturalHeight
     context.drawImage(image, 0, 0)
+    paintMarkup(context, strokes, index)
     paintAnswers(canvas, worksheet, answers, index)
     const pageWidth = 595.28
     const pageHeight = pageWidth * canvas.height / canvas.width
