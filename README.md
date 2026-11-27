@@ -30,6 +30,12 @@ npm run build
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 - Use **More export options** to open the printable PDF or download an individual completed page as a PNG.
 
+## Google Drive import
+
+Enable the Google Picker API and Drive API on one Google Cloud project. Create a web OAuth client with the Panna origin in its authorized JavaScript origins. Restrict the browser API key to Google Picker and the website referrers for Panna and `https://docs.google.com/*`. Add the client ID, API key, and Cloud project number from that same project to the `VITE_GOOGLE_DRIVE_*` entries in `.env.local` and rebuild. During OAuth testing, add the appropriate test accounts in Google Cloud.
+
+Choose **Connect Google Drive**, then **Choose from Google Drive** in Student view or Teacher Studio. The integration requests the `drive.file` scope and downloads the selected PDF, JPG, or PNG directly into the browser. The picker is available when these settings are configured.
+
 ## Backend
 
 The local demo runs without backend credentials. The optional classroom pilot uses **Clerk** for teacher sign-in and roles and **Supabase** for Postgres, private worksheet images, and a single Edge Function. Only signed-in teachers with the teacher role can publish or revoke their own links. Students can open an assignment link without an account. Answers and completed PDFs are generated on the student's device.

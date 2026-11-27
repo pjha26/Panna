@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Camera, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
 import { QuestionOcr } from './QuestionOcr'
+import { DriveImport } from './DriveImport'
 import { importWorksheetPages, makeTemplate, MAX_WORKSHEET_PAGES, pageTemplates, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
@@ -230,6 +231,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
           if (photo) void importPage(photo)
         }} />
       </label>
+      <DriveImport disabled={importing || saving || libraryBusy} onFile={importPage} />
       <details className="page-templates coordinate-control">
         <summary>Start with a page template</summary>
         <div className="mark-options">

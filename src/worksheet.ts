@@ -24,7 +24,7 @@ export interface Worksheet {
 export type Answers = Record<string, string>
 export const MAX_WORKSHEET_SIDE = 1800
 export const MAX_WORKSHEET_PAGES = 12
-const MAX_WORKSHEET_UPLOAD = 8 * 1024 * 1024
+export const MAX_WORKSHEET_UPLOAD = 8 * 1024 * 1024
 
 export function regionStyle(region: Region) {
   return {

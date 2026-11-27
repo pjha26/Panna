@@ -8,6 +8,7 @@ import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetImage, exportWorksheetPdf } from './pdf'
 import { ReadAloud, stopReading } from './ReadAloud'
 import { Dictation } from './Dictation'
+import { DriveImport } from './DriveImport'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
 import { WorksheetMarkup } from './WorksheetMarkup'
@@ -476,6 +477,7 @@ function App() {
               if (file) void openFile(file)
             }} />
           </label>
+          <DriveImport disabled={quickBusy} onFile={openFile} />
           {!!localWorksheets.length && <label className="field-label">Open a saved worksheet
             <select value={mode === 'custom' ? selected : ''} disabled={quickBusy} onChange={event => {
               const id = event.currentTarget.value

@@ -402,3 +402,5 @@ dialog::backdrop { background: #172d24a1; }
 [data-tone="warm"] > img { filter: sepia(.36) brightness(.98); }
 [data-tone="cool"] > img { filter: sepia(.35) hue-rotate(155deg) brightness(.98); }
 .marking-page.browse { touch-action: auto; cursor: default; }
+.drive-import { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
+.drive-import [role="alert"] { flex-basis: 100%; }
