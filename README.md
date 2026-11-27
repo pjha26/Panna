@@ -15,7 +15,7 @@ npm run build
 ## Try the workflow
 
 - The student view opens with a five-question English and Hindi sample. Answer a few questions, reload to check the local draft, then review and download the PDF.
-- In Teacher studio, import a JPG, PNG or single-page PDF up to 8 MB, enter the question text, and mark the question and answer areas. Open the worksheet in student view to try it on the same device.
+- In Teacher studio, import a JPG, PNG or single-page PDF up to 8 MB, enter the question text, and mark the question and answer areas. Reorder the questions if needed, then save on the same screen or preview as a student.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 
 ## Backend
@@ -27,7 +27,7 @@ The local demo runs without backend credentials. The optional classroom pilot us
 1. Create a Clerk application, enable invite-only access and email-code sign-in, and invite your test teachers. Set `{"role":"teacher"}` in each teacher's **public metadata**. Configure Clerk's session claims with `{"metadata":"{{user.public_metadata}}"}`. Connect Clerk to Supabase as a third-party authentication provider.
 2. Apply the SQL migration under `supabase/migrations` to the Supabase project. Deploy `worksheet-links` using the checked-in `supabase/config.toml`. The function validates Clerk's signed session itself. Keep its gateway JWT setting aligned with the config so student link requests can reach it.
 3. Set the Edge Function secrets `CLERK_JWT_KEY` (Clerk's instance public PEM key) and `PANNA_ALLOWED_ORIGINS` (comma-separated exact app origins such as `https://panna.example` and `http://localhost:5173`). Supabase supplies the function's project URL and service-role key. Keep the service-role key on the server.
-4. Copy `.env.example` to `.env.local`, provide the three public values and rebuild. Publish a blank worksheet from Teacher studio, then open the link in a signed-out browser. Confirm another teacher can't list or revoke it, and verify that reopening fails after the owner revokes it.
+4. Copy `.env.example` to `.env.local`, provide the three public values and rebuild. Save and publish a blank worksheet from Teacher studio, then open the link in a signed-out browser. Confirm another teacher can't list or revoke it, and verify that reopening fails after the owner revokes it.
 
 Assignment links expire in seven days. Keep the issued URL when sharing it. The database stores a hash of the token, which means earlier links can be revoked from Teacher studio but their original URLs can't be shown again. Signed image URLs already issued can work for up to two minutes after revocation. Before a wider rollout, configure request rate limiting for the public function and separate backups for private Storage objects.
 

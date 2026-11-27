@@ -206,13 +206,13 @@ function App() {
       </div>
     </header>
     {assignment !== null ? <SharedWorksheet key={assignment} token={assignment} /> :
-      mode === 'teacher' ? <TeacherEditor initial={custom} sharing={cloudEnabled && clerkKey &&
+      mode === 'teacher' ? <TeacherEditor initial={custom} sharing={cloudEnabled && clerkKey ? saved =>
         <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
-          <TeacherSharing publishableKey={clerkKey} worksheet={custom} />
-        </Suspense>} onOpen={next => {
+          <TeacherSharing publishableKey={clerkKey} worksheet={saved} />
+        </Suspense> : undefined} onSave={(next, preview) => {
       storeLocalWorksheet(next)
       setCustom(next)
-      setMode('custom')
+      if (preview) setMode('custom')
     }} /> : worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} /> :
       <main className="loading-state" role="status">{error ? 'The sample worksheet could not be opened. You can upload your own in Teacher studio.' : 'Opening worksheet…'}</main>}
   </>

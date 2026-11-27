@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import { Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
 import { importWorksheetPage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
@@ -16,10 +16,14 @@ function point(event: PointerEvent<HTMLDivElement>) {
   return { x: clamp((event.clientX - bounds.left) / bounds.width), y: clamp((event.clientY - bounds.top) / bounds.height) }
 }
 
-export function TeacherEditor({ initial, onOpen, sharing }: {
+function sameRegion(left: Region | undefined, right: Region) {
+  return left?.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height
+}
+
+export function TeacherEditor({ initial, onSave, sharing }: {
   initial: Worksheet | null
-  onOpen: (worksheet: Worksheet) => void
-  sharing?: ReactNode
+  onSave: (worksheet: Worksheet, preview: boolean) => void
+  sharing?: (saved: Worksheet | null) => ReactNode
 }) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [image, setImage] = useState(initial?.image ?? '')
@@ -31,6 +35,14 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
   const [importing, setImporting] = useState(false)
   const start = useRef<{ x: number; y: number } | null>(null)
   const question = questions[selected]
+  const saved = initial?.title === title.trim() && initial.image === image &&
+    initial.questions.length === questions.length &&
+    initial.questions.every((item, index) => {
+      const draft = questions[index]
+      return item.prompt === draft.prompt.trim() &&
+        sameRegion(draft.questionRegion, item.questionRegion) &&
+        sameRegion(draft.answerRegion, item.answerRegion)
+    }) ? initial : null
 
   function updateQuestion(changes: Partial<DraftQuestion>) {
     setQuestions(current => current.map((item, index) => index === selected ? { ...item, ...changes } : item))
@@ -66,9 +78,9 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
     if (mark === 'questionRegion') setMark('answerRegion')
   }
 
-  function openWorksheet() {
+  function saveWorksheet(preview: boolean) {
     if (!image || !title.trim()) {
-      setError('Add a page image and a worksheet title.')
+      setError('Add a worksheet file and a title.')
       return
     }
     const complete: Question[] = []
@@ -80,13 +92,25 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
       }
       complete.push({ id: `question-${index + 1}`, prompt: item.prompt.trim(), questionRegion: item.questionRegion, answerRegion: item.answerRegion })
     }
-    const unchanged = initial && initial.title === title.trim() && initial.image === image &&
-      JSON.stringify(initial.questions) === JSON.stringify(complete)
     try {
-      onOpen({ id: unchanged ? initial.id : crypto.randomUUID(), title: title.trim(), image, questions: complete })
+      onSave(saved ?? { id: crypto.randomUUID(), title: title.trim(), image, questions: complete }, preview)
+      setError('')
     } catch {
       setError('This device could not save the worksheet. Clear some browser storage and try again.')
     }
+  }
+
+  function moveQuestion(direction: -1 | 1) {
+    const destination = selected + direction
+    if (destination < 0 || destination >= questions.length) return
+    setQuestions(current => {
+      const ordered = [...current]
+      const [moved] = ordered.splice(selected, 1)
+      ordered.splice(destination, 0, moved)
+      return ordered
+    })
+    setSelected(destination)
+    setError('')
   }
 
   function setCoordinates(event: FormEvent<HTMLFormElement>) {
@@ -150,16 +174,27 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
           <button className="secondary small" type="submit">Set area</button>
         </form>
       </details>}
-      {questions.length > 1 && <button className="link-button danger" onClick={() => {
-        setQuestions(current => current.filter((_, index) => index !== selected))
-        setSelected(Math.max(0, selected - 1))
-        setMark('questionRegion')
-        setError('')
-      }}><Trash2 size={15} aria-hidden="true" /> Remove question</button>}
+      {questions.length > 1 && <div className="question-edit-actions" role="group" aria-label={`Actions for question ${selected + 1}`}>
+        <button className="secondary small" disabled={selected === 0} onClick={() => moveQuestion(-1)}><ArrowUp size={15} aria-hidden="true" /> Move earlier</button>
+        <button className="secondary small" disabled={selected === questions.length - 1} onClick={() => moveQuestion(1)}><ArrowDown size={15} aria-hidden="true" /> Move later</button>
+        <button className="link-button danger" onClick={() => {
+          setQuestions(current => current.filter((_, index) => index !== selected))
+          setSelected(Math.max(0, selected - 1))
+          setMark('questionRegion')
+          setError('')
+        }}><Trash2 size={15} aria-hidden="true" /> Remove question</button>
+      </div>}
       {error && <p className="error-message" role="alert">{error}</p>}
-      <button className="primary full" disabled={importing} onClick={openWorksheet}>Open in student view</button>
-      <p className="field-help">This worksheet is saved in this browser.</p>
-      {sharing}
+      <div className="editor-save-actions">
+        <button className="primary" disabled={importing || !!saved} onClick={() => saveWorksheet(false)}>Save worksheet</button>
+        <button className="secondary" disabled={importing} onClick={() => saveWorksheet(true)}>
+          {saved ? 'Preview as student' : 'Save and preview'}
+        </button>
+      </div>
+      <p className="field-help" role="status">
+        {saved ? 'Saved on this device.' : 'Save your changes before leaving Teacher studio.'}
+      </p>
+      {sharing?.(saved)}
     </section>
     <section className="editor-page pane" aria-label="Worksheet page">
       <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>Worksheet page</h2></div>

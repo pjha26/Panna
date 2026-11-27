@@ -42,7 +42,7 @@ function SharingControls({ worksheet, getToken }: {
 
   return <>
     <p className="field-help">
-      {worksheet ? `Publish a copy of the saved worksheet “${worksheet.title}”. Links expire after 7 days.` : 'Open a worksheet in student view to save it here first.'}
+      {worksheet ? `Publish a copy of the saved worksheet “${worksheet.title}”. Links expire after 7 days.` : 'Save the current worksheet to publish it.'}
     </p>
     <button className="secondary full" disabled={!worksheet || loading || pending} onClick={() => {
       if (!worksheet) return

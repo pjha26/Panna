@@ -108,6 +108,15 @@ dialog::backdrop{background:#23163076}
 .coordinate-control summary{cursor:pointer;width:fit-content}
 .coordinate-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:8px}
 .coordinate-grid input{margin-top:3px}
+.question-edit-actions,
+.editor-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.editor-save-actions { margin-top: 16px; }
 .full{width:100%;margin-top:10px}
 .danger{color:#962b42}
 .editor-page{background:#f1edf9}
