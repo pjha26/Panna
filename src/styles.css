@@ -379,3 +379,5 @@ dialog::backdrop { background: #172d24a1; }
 .text-mark-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
 .text-mark-actions .field-label { margin: 0; }
 .text-mark-actions button { max-width: 100%; overflow-wrap: anywhere; }
+.question-ocr { margin-top: .55rem; }
+.question-ocr > button + button, .question-ocr textarea + button { margin: .35rem 0 0 .35rem; }

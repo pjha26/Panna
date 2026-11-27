@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Camera, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
+import { QuestionOcr } from './QuestionOcr'
 import { importWorksheetPages, makeTemplate, MAX_WORKSHEET_PAGES, pageTemplates, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
@@ -200,6 +201,9 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       <label className="field-label" htmlFor="prompt">Question {selected + 1} text</label>
       <textarea id="prompt" value={question.prompt} onChange={event => updateQuestion({ prompt: event.target.value })} rows={3} maxLength={400}
         placeholder="Type the question as it appears on the page." />
+      {image && question.questionRegion && !importing &&
+        <QuestionOcr key={`${selected}:${page}:${JSON.stringify(question.questionRegion)}`} image={image} area={question.questionRegion}
+          onApply={prompt => updateQuestion({ prompt })} />}
       {pages.length > 1 && <>
         <label className="field-label" htmlFor="question-page">Question page</label>
         <select id="question-page" value={page} onChange={event => {
