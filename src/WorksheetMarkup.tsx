@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Highlighter, Hand, Pencil, Redo2, Type, Undo2 } from 'lucide-react'
+import { Highlighter, Hand, Pencil, Redo2, ScanText, Type, Undo2 } from 'lucide-react'
 import { brushes, layoutTextMark, MAX_POINTS, MAX_STROKES, textColors, textSizes, type Brush, type Mark, type Point, type Stroke, type TextMark } from './markup'
+import { QuestionOcr } from './QuestionOcr'
 import { regionStyle, type Region } from './worksheet'
 
 type TextDraft = Omit<TextMark, 'at'> & { at?: Point; index?: number }
+const wholePage: Region = { x: 0, y: 0, width: 1, height: 1 }
+
+function selectionBetween([x, y]: Point, [endX, endY]: Point): Region {
+  return { x: Math.min(x, endX), y: Math.min(y, endY), width: Math.abs(endX - x), height: Math.abs(endY - y) }
+}
 
 export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, marks, onChange, onUndo, onRedo, canUndo, canRedo, saved }: {
   image: string
@@ -22,6 +28,10 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
 }) {
   const [brush, setBrush] = useState<Brush>()
   const [textDraft, setTextDraft] = useState<TextDraft>()
+  const [readMode, setReadMode] = useState(false)
+  const [readArea, setReadArea] = useState<Region>()
+  const [selection, setSelection] = useState<Region>()
+  const selectionStart = useRef<{ pointer: number; point: Point } | null>(null)
   const textInput = useRef<HTMLTextAreaElement>(null)
   const [size, setSize] = useState<[number, number]>()
   const [measure, setMeasure] = useState<CanvasRenderingContext2D | null>()
@@ -33,6 +43,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
     marks.length >= MAX_STROKES ? 'Mark limit reached. Remove or undo a mark to add another.' : ''
   const canDraw = !!brush && marks.length < MAX_STROKES
   const placing = !!textDraft && !textDraft.at
+  const selectedArea = selection ?? (readArea === wholePage ? undefined : readArea)
 
   useEffect(() => {
     if (textDraft?.at) textInput.current?.focus()
@@ -47,6 +58,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
 
   function chooseBrush(next?: Brush) {
     setTextDraft(undefined)
+    setReadMode(false)
     setBrush(next)
   }
 
@@ -75,17 +87,27 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
 
   return <>
     <div className="worksheet-markup-tools" role="group" aria-label="Worksheet markup">
-      <button className="secondary small" type="button" aria-pressed={!brush && !textDraft} onClick={() => chooseBrush()}><Hand size={15} aria-hidden="true" /> Browse</button>
+      <button className="secondary small" type="button" aria-pressed={!brush && !textDraft && !readMode} onClick={() => chooseBrush()}><Hand size={15} aria-hidden="true" /> Browse</button>
       <button className="secondary small" type="button" aria-pressed={brush === 'pen'} onClick={() => chooseBrush('pen')}><Pencil size={15} aria-hidden="true" /> Pen</button>
       <button className="secondary small" type="button" aria-pressed={brush === 'highlight'} onClick={() => chooseBrush('highlight')}><Highlighter size={15} aria-hidden="true" /> Highlight</button>
       <button className="secondary small" type="button" aria-pressed={!!textDraft} disabled={marks.length >= MAX_STROKES} onClick={() => {
-        setBrush(undefined)
+        chooseBrush()
         setTextDraft({ page, text: '', color: 'Ink', size: 'Medium' })
       }}><Type size={15} aria-hidden="true" /> Add text</button>
+      <button className="secondary small" type="button" aria-pressed={readMode} onClick={() => {
+        chooseBrush()
+        setReadArea(undefined)
+        setReadMode(true)
+      }}><ScanText size={15} aria-hidden="true" /> Read an area</button>
       <button className="secondary small" type="button" disabled={!canUndo} onClick={() => { setTextDraft(undefined); onUndo() }}><Undo2 size={15} aria-hidden="true" /> Undo mark</button>
       <button className="secondary small" type="button" disabled={!canRedo} onClick={() => { setTextDraft(undefined); onRedo() }}><Redo2 size={15} aria-hidden="true" /> Redo mark</button>
     </div>
     {warning && <p className="markup-warning field-help" role="status">{warning}</p>}
+    {readMode && <div className="text-mark-editor">
+      <p className="field-help">Drag a box around the printed text you want to hear.</p>
+      <button className="secondary small" type="button" onClick={() => setReadArea(wholePage)}>Select whole page</button>
+      {readArea && <QuestionOcr key={JSON.stringify(readArea)} image={image} area={readArea} />}
+    </div>}
     {textDraft && <div className="text-mark-editor">
       {textDraft.at ? <>
         <label className="field-label" htmlFor="worksheet-text-mark">Text to place on this page</label>
@@ -125,10 +147,16 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
     <div className="paper" data-tone={tone}>
       <img src={image} alt={title} draggable={false} onLoad={event =>
         setSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])} />
-      {highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
-      {size && <svg className={canDraw || placing ? 'markup-layer drawable' : 'markup-layer'}
+      {!readMode && highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
+      {readMode && selectedArea && <span className="paper-highlight" style={regionStyle(selectedArea)} />}
+      {size && <svg className={canDraw || placing || readMode ? 'markup-layer drawable' : 'markup-layer'}
         viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true"
         onPointerDown={event => {
+          if (readMode && event.isPrimary && event.button === 0) {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            selectionStart.current = { pointer: event.pointerId, point: point(event) }
+            return
+          }
           if (placing && event.isPrimary && event.button === 0) {
             placeText(point(event))
             return
@@ -139,8 +167,20 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
           points.current = { pointer: event.pointerId, stroke }
           setCurrent(stroke)
         }}
-        onPointerMove={extend}
+        onPointerMove={event => {
+          const start = selectionStart.current
+          if (start?.pointer === event.pointerId) setSelection(selectionBetween(start.point, point(event)))
+          else extend(event)
+        }}
         onPointerUp={event => {
+          const start = selectionStart.current
+          if (start?.pointer === event.pointerId) {
+            selectionStart.current = null
+            setSelection(undefined)
+            const next = selectionBetween(start.point, point(event))
+            if (next.width >= .02 && next.height >= .02) setReadArea(next)
+            return
+          }
           const active = points.current
           if (active?.pointer !== event.pointerId) return
           extend(event)
@@ -148,7 +188,12 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
           setCurrent(undefined)
           onChange([...marks, active.stroke])
         }}
-        onLostPointerCapture={() => { points.current = null; setCurrent(undefined) }}>
+        onLostPointerCapture={() => {
+          selectionStart.current = null
+          setSelection(undefined)
+          points.current = null
+          setCurrent(undefined)
+        }}>
         {(current ? [...visible, current] : visible).map((stroke, index) => {
           if (!('brush' in stroke)) {
             if (!measure) return null
@@ -173,7 +218,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
       <summary>Edit text on this page</summary>
       <div className="text-mark-actions">
         {textNotes.map(({ mark, index }) => <button key={index} className="secondary small" type="button" onClick={() => {
-          setBrush(undefined)
+          chooseBrush()
           setTextDraft({ ...mark, index })
         }}>Edit “{mark.text}”</button>)}
       </div>

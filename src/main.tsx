@@ -6,7 +6,7 @@ import '@fontsource/noto-sans-devanagari/400.css'
 import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
 import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetImage, exportWorksheetPdf } from './pdf'
-import { ReadAloud } from './ReadAloud'
+import { ReadAloud, stopReading } from './ReadAloud'
 import { Dictation } from './Dictation'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
@@ -51,6 +51,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   const [saved, setSaved] = useState(true)
   const [aspect, setAspect] = useState<{ image: string; ratio: number }>()
   const [openPage, setOpenPage] = useState(0)
+  const [worksheetOpen, setWorksheetOpen] = useState(false)
   const [downloadPage, setDownloadPage] = useState(0)
   const [tone, setTone] = useState(loadTone)
   const [zoom, setZoom] = useState('fit')
@@ -58,6 +59,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   const clearDialog = useRef<HTMLDialogElement>(null)
   const answerField = useRef<HTMLTextAreaElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const hint = useRef<HTMLDetailsElement>(null)
   const userNavigated = useRef(false)
   const count = worksheet.questions.length
   const guided = count > 0
@@ -82,6 +84,8 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
 
   function goTo(next: number) {
     if (index === next) return
+    stopReading()
+    if (hint.current) hint.current.open = false
     userNavigated.current = true
     setIndex(next)
     setError('')
@@ -89,7 +93,9 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   }
 
   function showWorksheet() {
+    stopReading()
     setOpenPage(questionPage)
+    setWorksheetOpen(true)
     dialog.current?.showModal()
   }
 
@@ -178,7 +184,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
     </section>}
     <section className="task">
       {question ? <div className="question-card pane">
-        <div className="question-copy" key={question.id}>
+        <div className="question-copy">
           <div className="question-meta"><Pencil size={16} aria-hidden="true" /> Question {index + 1} of {count}{pages.length > 1 && ` · Page ${questionPage + 1}`}</div>
           <h2 ref={heading} tabIndex={-1} lang={sample && index === 3 ? 'hi' : undefined}>{question.prompt}</h2>
           {!sample && crop && <div className="question-crop" data-tone={tone} style={{ aspectRatio: questionAspect * crop.width / crop.height }}>
@@ -190,7 +196,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
           </div>}
           <div className="question-tools">
             <ReadAloud prompt={question.prompt} />
-            <details className="thinking-hint">
+            <details ref={hint} className="thinking-hint">
               <summary><Lightbulb size={17} aria-hidden="true" /> Need a starting point?</summary>
               <p lang={sample && index === 3 ? 'hi' : undefined}>{sample ? sampleHints[index] : 'Find one clue in the question. What does it make you think of?'}</p>
             </details>
@@ -253,7 +259,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
         <div className="paper"><img src={pages[0]} alt={worksheet.title} /></div>
       </button>
     </aside>}
-    <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title">
+    <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title" onClose={() => setWorksheetOpen(false)}>
       <div className="dialog-heading"><h2 id="preview-dialog-title">Original worksheet</h2><button className="icon-button" aria-label="Close worksheet" onClick={() => dialog.current?.close()}><X size={21} /></button></div>
       {pages.length > 1 && <nav className="worksheet-page-nav" aria-label="Worksheet pages">
         <button className="secondary small" disabled={openPage === 0} onClick={() => setOpenPage(openPage - 1)}>Previous page</button>
@@ -275,7 +281,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
           </select></label>
         </div>
       </details>
-      <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
+      {worksheetOpen && <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
         page={openPage} highlight={openPage === questionPage ? question?.questionRegion : undefined}
         tone={tone} zoom={zoom}
         marks={marks} canUndo={past.length > 0} canRedo={future.length > 0} saved={marksSaved}
@@ -295,7 +301,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
           setFuture(future.slice(0, -1))
           setOpenPage(next.page)
           setFile(undefined)
-        }} />
+        }} />}
     </dialog>
     <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
       <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers and marks for this worksheet will be removed from this device.</p>

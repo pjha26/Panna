@@ -1,15 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Square, Volume2 } from 'lucide-react'
 
-export function ReadAloud({ prompt }: { prompt: string }) {
+let readSession: { utterance: SpeechSynthesisUtterance; finish: () => void } | null = null
+
+export function stopReading() {
+  const session = readSession
+  if (!session) return
+  readSession = null
+  session.finish()
+  window.speechSynthesis.cancel()
+}
+
+export function ReadAloud({ prompt, label = 'Read question aloud' }: { prompt: string; label?: string }) {
   const active = useRef<SpeechSynthesisUtterance | null>(null)
   const [speaking, setSpeaking] = useState(false)
   const [message, setMessage] = useState('')
 
-  useEffect(() => () => {
+  useLayoutEffect(() => () => {
     if (!active.current) return
+    if (readSession?.utterance === active.current) {
+      readSession = null
+      window.speechSynthesis.cancel()
+    }
     active.current = null
-    window.speechSynthesis.cancel()
   }, [])
 
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return null
@@ -17,12 +30,11 @@ export function ReadAloud({ prompt }: { prompt: string }) {
   function toggle() {
     const speech = window.speechSynthesis
     if (active.current) {
-      active.current = null
-      speech.cancel()
-      setSpeaking(false)
+      stopReading()
       return
     }
 
+    stopReading()
     const utterance = new SpeechSynthesisUtterance(prompt)
     const language = /\p{Script=Devanagari}/u.test(prompt) ? 'hi' : 'en'
     utterance.lang = language === 'hi' ? 'hi-IN' : 'en-IN'
@@ -36,6 +48,7 @@ export function ReadAloud({ prompt }: { prompt: string }) {
 
     function finish(reason = '') {
       if (active.current !== utterance) return
+      if (readSession?.utterance === utterance) readSession = null
       active.current = null
       setSpeaking(false)
       setMessage(reason)
@@ -43,6 +56,7 @@ export function ReadAloud({ prompt }: { prompt: string }) {
 
     setMessage('')
     active.current = utterance
+    readSession = { utterance, finish }
     setSpeaking(true)
     try { speech.speak(utterance) } catch {
       finish('This question could not be read aloud on this device.')
@@ -52,7 +66,7 @@ export function ReadAloud({ prompt }: { prompt: string }) {
   return <div>
     <button type="button" className="link-button" onClick={toggle}>
       {speaking ? <Square size={16} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
-      {speaking ? 'Stop reading' : 'Read question aloud'}
+      {speaking ? 'Stop reading' : label}
     </button>
     {message && <p className="field-help" role="status">{message}</p>}
   </div>

@@ -3,7 +3,7 @@ import workerUrl from 'tesseract.js/dist/worker.min.js?url'
 import coreUrl from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url'
 import { loadImage, type Region } from './worksheet'
 
-export async function recognizeQuestion(source: string, area: Region, signal: AbortSignal) {
+export async function recognizeQuestion(source: string, area: Region, signal: AbortSignal, maxLength = 400) {
   const combinedSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)])
   const image = await loadImage(source)
   combinedSignal.throwIfAborted()
@@ -40,9 +40,10 @@ export async function recognizeQuestion(source: string, area: Region, signal: Ab
           return
         }
         worker = instance
-        await instance.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK })
+        const wholePage = area.width === 1 && area.height === 1
+        await instance.setParameters({ tessedit_pageseg_mode: wholePage ? PSM.AUTO : PSM.SINGLE_BLOCK })
         const { data } = await instance.recognize(canvas)
-        resolve(data.text.replace(/\s+/g, ' ').trim().slice(0, 400))
+        resolve(data.text.replace(/\s+/g, ' ').trim().slice(0, maxLength))
       }).catch(reject)
     })
     return result
