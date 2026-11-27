@@ -30,7 +30,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
 }) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [pages, setPages] = useState(() => initial ? worksheetPages(initial) : [])
-  const [questions, setQuestions] = useState<DraftQuestion[]>(initial?.questions ?? [emptyQuestion()])
+  const [questions, setQuestions] = useState<DraftQuestion[]>(initial?.questions.length ? initial.questions : [emptyQuestion()])
   const [selected, setSelected] = useState(0)
   const [previewPage, setPreviewPage] = useState<number>()
   const [mark, setMark] = useState<Mark>('questionRegion')

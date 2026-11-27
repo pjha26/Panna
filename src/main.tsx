@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Download, Expand, FileText, FlaskConical, GraduationCap, Lightbulb, Pencil, Share2, Sprout, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Download, Expand, FileText, FlaskConical, GraduationCap, Lightbulb, Pencil, Share2, Sprout, Upload, X } from 'lucide-react'
 import '@fontsource-variable/lexend'
 import '@fontsource/noto-sans-devanagari/400.css'
 import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
@@ -13,7 +13,7 @@ import { WorksheetLibrary } from './WorksheetLibrary'
 import { WorksheetMarkup } from './WorksheetMarkup'
 import { loadMarkup, storeMarkup, type Mark } from './markup'
 import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
-import { createSample, loadAnswers, loadLocalWorksheet, storeAnswers, worksheetPages, type Worksheet } from './worksheet'
+import { createSample, importWorksheetPages, loadAnswers, loadLocalWorksheet, storeAnswers, worksheetPages, type Worksheet } from './worksheet'
 import './styles.css'
 import './student.css'
 
@@ -37,7 +37,7 @@ function loadTone(): WorksheetTone {
   return 'original'
 }
 
-function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: boolean }) {
+function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; sample: boolean; openTools?: ReactNode }) {
   const [answers, setAnswers] = useState(() => loadAnswers(worksheet.id))
   const [marks, setMarks] = useState(() => loadMarkup(worksheet.id).filter(mark => mark.page < worksheetPages(worksheet).length))
   const [past, setPast] = useState<{ marks: Mark[]; page: number }[]>([])
@@ -59,6 +59,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   const heading = useRef<HTMLHeadingElement>(null)
   const userNavigated = useRef(false)
   const count = worksheet.questions.length
+  const guided = count > 0
   const question = worksheet.questions[index]
   const pages = worksheetPages(worksheet)
   const questionPage = question?.page ?? 0
@@ -127,11 +128,15 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
       <div>
         {sample && <span className="worksheet-kind"><Sprout size={16} aria-hidden="true" /> Practice worksheet</span>}
         <h1 id="worksheet-heading">{worksheet.title}</h1>
-        <p>{sample ? 'Look for a clue, test an idea, and explain what you think.' : 'Take it one question at a time and explain your thinking.'}</p>
+        <p>{sample ? 'Look for a clue, test an idea, and explain what you think.' : guided
+          ? 'Take it one question at a time and explain your thinking.' : 'Open the page to type, draw, or highlight anywhere.'}</p>
       </div>
-      <button className="secondary worksheet-open" onClick={showWorksheet}><Expand size={17} aria-hidden="true" /> Full worksheet</button>
+      <div className="student-open-controls">
+        <button className="secondary worksheet-open" onClick={showWorksheet}><Expand size={17} aria-hidden="true" /> Full worksheet</button>
+        {openTools}
+      </div>
     </section>
-    <section className="progress-pane" aria-label="Worksheet progress">
+    {guided && <section className="progress-pane" aria-label="Worksheet progress">
       <nav className="question-list" aria-label="Jump to question">
         {worksheet.questions.map((item, position) => {
           const done = Boolean(answers[item.id]?.trim())
@@ -145,7 +150,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <div className="progress-score"><span>{completed} of {count} answered</span><progress value={completed} max={count} aria-label="Questions answered" /></div>
         <button className="link-button review-link" onClick={() => goTo(count)}><FileText size={16} aria-hidden="true" /> Review answers</button>
       </div>
-    </section>
+    </section>}
     <section className="task">
       {question ? <div className="question-card pane">
         <div className="question-copy" key={question.id}>
@@ -187,14 +192,15 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
           <button className="primary" onClick={() => goTo(index + 1)}>{index === count - 1 ? 'Review answers' : 'Next question'} <ArrowRight size={17} aria-hidden="true" /></button>
         </div>
       </div> : <div className="question-card pane">
-        <h2 ref={heading} tabIndex={-1}>Review your answers</h2>
-        <p className="muted">{completed === count ? 'All questions answered.' : `${count - completed} unanswered. You can go back or download as is.`}</p>
-        <ol className="review-list">
+        <h2 ref={heading} tabIndex={-1}>{guided ? 'Review your answers' : 'Finish worksheet'}</h2>
+        <p className="muted">{!guided ? 'Download the worksheet with your saved notes and marks.' :
+          completed === count ? 'All questions answered.' : `${count - completed} unanswered. You can go back or download as is.`}</p>
+        {guided && <ol className="review-list">
           {worksheet.questions.map((item, position) => <li key={item.id}>
             <div><strong>{item.prompt}</strong><p>{answers[item.id]?.trim() || 'Unanswered'}</p></div>
             <button className="secondary small" aria-label={`Edit answer ${position + 1}`} onClick={() => goTo(position)}>Edit</button>
           </li>)}
-        </ol>
+        </ol>}
         {error && <p className="error-message" role="alert">{error}</p>}
         {status && <p className="draft-status" role="status"><Check size={15} aria-hidden="true" />{status}</p>}
         <div className="question-actions review-actions">
@@ -294,6 +300,8 @@ function App() {
   const [libraryReady, setLibraryReady] = useState(false)
   const [libraryError, setLibraryError] = useState(false)
   const [libraryNotice, setLibraryNotice] = useState('')
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [quickMessage, setQuickMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [mode, setMode] = useState<'sample' | 'custom' | 'teacher'>('sample')
@@ -322,6 +330,32 @@ function App() {
   const selectedEntry = entries.find(entry => entry.id === selected && !entry.trashedAt)
   const custom = selectedEntry?.worksheet ?? null
   const worksheet = mode === 'custom' ? custom : sample
+
+  async function openFile(file: File) {
+    setQuickBusy(true)
+    setQuickMessage('Opening worksheet…')
+    try {
+      const [image, ...extraPages] = await importWorksheetPages(file)
+      const id = crypto.randomUUID()
+      const next = { id, title: file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'My worksheet', image, extraPages, questions: [] }
+      const entry = { id, worksheet: next, updatedAt: Date.now() }
+      try {
+        await saveLibraryEntry(entry)
+        setQuickMessage('')
+      } catch {
+        setQuickMessage('Worksheet opened for this session. This browser could not save it.')
+      }
+      setEntries(current => [entry, ...current])
+      setSelected(id)
+      setMode(current => current === 'teacher' ? current : 'custom')
+    } catch (cause) {
+      setQuickMessage(cause instanceof Error ? cause.message : 'This worksheet could not be opened.')
+    } finally {
+      setQuickBusy(false)
+    }
+  }
+
+  const localWorksheets = entries.filter(entry => !entry.trashedAt)
 
   async function organize(entry: LibraryEntry) {
     const discard = entry.trashedAt && entry.id === selected && dirty
@@ -363,12 +397,12 @@ function App() {
     </header>
     {assignment !== null ? <SharedWorksheet key={assignment} token={assignment} /> :
       mode === 'teacher' ? libraryReady ? <>
-        <WorksheetLibrary entries={entries} selected={selected} busy={saving} onChange={entry => void organize(entry)} onSelect={id => {
+        <WorksheetLibrary entries={entries} selected={selected} busy={saving || quickBusy} onChange={entry => void organize(entry)} onSelect={id => {
           if (id !== selected && (!dirty || window.confirm('Leave this worksheet without saving your changes?'))) setSelected(id)
         }} />
         {libraryError && <p className="library-message field-help" role="status">This browser could not open worksheet storage.</p>}
         {libraryNotice && <p className="library-message field-help" role="status">{libraryNotice}</p>}
-        <TeacherEditor key={selected} initial={custom} onDirty={setDirty} libraryBusy={saving} sharing={cloudEnabled && clerkKey ? saved =>
+        <TeacherEditor key={selected} initial={custom} onDirty={setDirty} libraryBusy={saving || quickBusy} sharing={cloudEnabled && clerkKey ? saved =>
           <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
             <TeacherSharing publishableKey={clerkKey} worksheet={saved} />
           </Suspense> : undefined} onSave={async (next, preview) => {
@@ -388,7 +422,30 @@ function App() {
           }
         }} />
       </> : <main className="loading-state" role="status">Opening your worksheets…</main> :
-      worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} /> :
+      worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} openTools={libraryReady ? <>
+        <details className="student-import">
+          <summary>Open another worksheet</summary>
+          <label className="upload-control"><Upload size={16} aria-hidden="true" /> Choose a file
+            <input aria-label="Choose a worksheet to open" type="file" accept="image/jpeg,image/png,application/pdf,.pdf" disabled={quickBusy} onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (file) void openFile(file)
+            }} />
+          </label>
+          {!!localWorksheets.length && <label className="field-label">Open a saved worksheet
+            <select value={mode === 'custom' ? selected : ''} disabled={quickBusy} onChange={event => {
+              const id = event.currentTarget.value
+              setQuickMessage('')
+              if (id) setSelected(id)
+              setMode(id ? 'custom' : 'sample')
+            }}>
+              <option value="">Practice worksheet</option>
+              {localWorksheets.map(entry => <option key={entry.id} value={entry.id}>{entry.worksheet.title}</option>)}
+            </select>
+          </label>}
+        </details>
+        {quickMessage && <p className="field-help" role="status">{quickMessage}</p>}
+      </> : undefined} /> :
       <main className="loading-state" role="status">{error ? 'The sample worksheet could not be opened. You can upload your own in Teacher studio.' : 'Opening worksheet…'}</main>}
   </>
 }

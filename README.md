@@ -15,6 +15,7 @@ npm run build
 ## Try the workflow
 
 - The student view opens with a five-question English and Hindi sample. Answer a few questions, reload to check the local draft, then review and download the PDF.
+- Choose **Open another worksheet** in Student view to import a local file and type, draw, or highlight directly on it. You can reopen it from the same menu or add guided questions later in Teacher studio.
 - Use **Read question aloud** to hear the question through the browser's speech engine. Voice availability depends on the device.
 - **Dictate your answer** appends speech to the current draft on browsers with on-device recognition. English and Hindi language packs depend on the browser. Microphone audio is processed on the device.
 - Open **Full worksheet** to draw, highlight, or place text on the original page. Choose the text color and size, then edit or move it from **Edit text on this page**. Marks save on this device and appear in the exported PDF. Use **Browse** to scroll and **Undo mark** or **Redo mark** to revise.

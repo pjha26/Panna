@@ -449,3 +449,18 @@
   .question-actions { gap: 8px; }
   .question-actions .primary, .question-actions .secondary { padding-inline: 10px; font-size: .84rem; }
 }
+.student-open-controls { display: grid; gap: .45rem; justify-items: start; min-width: 0; }
+.student-import { width: 100%; max-width: 21rem; }
+.student-import summary { color: var(--accent-dark); font-size: .82rem; font-weight: 650; }
+.student-import select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: .45rem;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
