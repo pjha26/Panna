@@ -27,6 +27,7 @@ npm run build
 - After marking a question area, use **Scan question text** to extract English or Hindi locally. Review the result before inserting it. Recognition files load when you first use this tool.
 - **My worksheets** keeps worksheets saved on this device. Search by title, sort by name or recent edits, organize worksheets into folders, and restore worksheets from Trash.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
+- Use **More export options** to open the printable PDF or download an individual completed page as a PNG.
 
 ## Backend
 

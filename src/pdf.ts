@@ -1,6 +1,10 @@
 import { loadImage, worksheetPages, type Answers, type Worksheet } from './worksheet'
 import { paintMarkup, type Mark } from './markup'
 
+function worksheetFilename(title: string) {
+  return title.replace(/[<>:"/\\|?*]/g, '').trim().slice(0, 70) || 'worksheet'
+}
+
 function wrapLines(context: CanvasRenderingContext2D, answer: string, width: number) {
   const lines: string[] = []
   for (const paragraph of answer.split(/\r?\n/)) {
@@ -43,20 +47,23 @@ function paintAnswers(canvas: HTMLCanvasElement, worksheet: Worksheet, answers: 
   }
 }
 
+async function composePage(canvas: HTMLCanvasElement, source: string, worksheet: Worksheet, answers: Answers, marks: Mark[], index: number) {
+  const image = await loadImage(source)
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  const context = canvas.getContext('2d')!
+  context.drawImage(image, 0, 0)
+  paintMarkup(context, marks, index)
+  paintAnswers(canvas, worksheet, answers, index)
+}
+
 export async function exportWorksheetPdf(worksheet: Worksheet, answers: Answers, marks: Mark[]): Promise<File> {
-  const { PDFDocument } = await import('pdf-lib')
-  await document.fonts.load('24px "Noto Sans Devanagari"')
+  const [{ PDFDocument }] = await Promise.all([import('pdf-lib'), document.fonts.load('24px "Noto Sans Devanagari"')])
   const pdf = await PDFDocument.create()
   pdf.setTitle(worksheet.title)
   const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')!
   for (const [index, source] of worksheetPages(worksheet).entries()) {
-    const image = await loadImage(source)
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
-    context.drawImage(image, 0, 0)
-    paintMarkup(context, marks, index)
-    paintAnswers(canvas, worksheet, answers, index)
+    await composePage(canvas, source, worksheet, answers, marks, index)
     const pageWidth = 595.28
     const pageHeight = pageWidth * canvas.height / canvas.width
     const page = pdf.addPage([pageWidth, pageHeight])
@@ -64,8 +71,18 @@ export async function exportWorksheetPdf(worksheet: Worksheet, answers: Answers,
     page.drawImage(imageAsset, { x: 0, y: 0, width: pageWidth, height: pageHeight })
   }
   const bytes = await pdf.save()
-  const safeName = worksheet.title.replace(/[<>:"/\\|?*]/g, '').trim().slice(0, 70) || 'worksheet'
-  return new File([new Uint8Array(bytes)], `${safeName} - completed.pdf`, { type: 'application/pdf' })
+  return new File([new Uint8Array(bytes)], `${worksheetFilename(worksheet.title)} - completed.pdf`, { type: 'application/pdf' })
+}
+
+export async function exportWorksheetImage(worksheet: Worksheet, answers: Answers, marks: Mark[], index: number): Promise<File> {
+  await document.fonts.load('24px "Noto Sans Devanagari"')
+  const canvas = document.createElement('canvas')
+  await composePage(canvas, worksheetPages(worksheet)[index], worksheet, answers, marks, index)
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => {
+    if (value) resolve(value)
+    else reject(new Error('The worksheet image could not be created.'))
+  }, 'image/png'))
+  return new File([blob], `${worksheetFilename(worksheet.title)} - page ${index + 1}.png`, { type: 'image/png' })
 }
 
 export function downloadFile(file: File) {

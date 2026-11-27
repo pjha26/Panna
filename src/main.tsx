@@ -5,7 +5,7 @@ import '@fontsource-variable/lexend'
 import '@fontsource/noto-sans-devanagari/400.css'
 import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
 import { TeacherEditor } from './TeacherEditor'
-import { downloadFile, exportWorksheetPdf } from './pdf'
+import { downloadFile, exportWorksheetImage, exportWorksheetPdf } from './pdf'
 import { ReadAloud } from './ReadAloud'
 import { Dictation } from './Dictation'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
@@ -51,6 +51,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   const [saved, setSaved] = useState(true)
   const [aspect, setAspect] = useState<{ image: string; ratio: number }>()
   const [openPage, setOpenPage] = useState(0)
+  const [downloadPage, setDownloadPage] = useState(0)
   const [tone, setTone] = useState(loadTone)
   const [zoom, setZoom] = useState('fit')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -99,17 +100,41 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
     setFile(undefined)
   }
 
-  async function makePdf() {
+  async function exportWork(format: 'pdf' | 'image' | 'print') {
+    const popup = format === 'print' ? window.open('', '_blank') : null
+    if (format === 'print' && !popup) {
+      setError('Allow pop-ups for Panna or download the PDF and open it to print.')
+      return
+    }
+    if (popup) {
+      popup.opener = null
+      popup.document.title = 'Preparing worksheet'
+      popup.document.body.textContent = 'Preparing the printable worksheet…'
+    }
     setBusy(true)
     setError('')
     setStatus('')
     try {
-      const result = await exportWorksheetPdf(worksheet, answers, marks)
+      if (format === 'image') {
+        downloadFile(await exportWorksheetImage(worksheet, answers, marks, downloadPage))
+        setStatus('Your page image is ready.')
+        return
+      }
+      const result = file ?? await exportWorksheetPdf(worksheet, answers, marks)
       setFile(result)
-      downloadFile(result)
-      setStatus('Your completed worksheet is ready.')
+      if (popup) {
+        if (popup.closed) return
+        const url = URL.createObjectURL(result)
+        popup.location.replace(url)
+        window.setTimeout(() => URL.revokeObjectURL(url), 300_000)
+        setStatus('Use the print button in the PDF tab.')
+      } else {
+        downloadFile(result)
+        setStatus('Your completed worksheet is ready.')
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The PDF could not be created.')
+      popup?.close()
+      setError(cause instanceof Error ? cause.message : 'The worksheet export could not be created.')
     } finally {
       setBusy(false)
     }
@@ -204,10 +229,22 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
         {error && <p className="error-message" role="alert">{error}</p>}
         {status && <p className="draft-status" role="status"><Check size={15} aria-hidden="true" />{status}</p>}
         <div className="question-actions review-actions">
-          <button className="primary" disabled={busy} onClick={() => void makePdf()}><Download size={17} aria-hidden="true" /> {busy ? 'Creating PDF…' : 'Download PDF'}</button>
+          <button className="primary" disabled={busy} onClick={() => void exportWork('pdf')}><Download size={17} aria-hidden="true" /> Download PDF</button>
           {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
           {(completed > 0 || marks.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
         </div>
+        <details className="page-view-options">
+          <summary>More export options</summary>
+          <div className="library-fields">
+            <button className="secondary small" type="button" disabled={busy} onClick={() => void exportWork('print')}>Open PDF to print</button>
+            {pages.length > 1 && <label className="field-label">Image page
+              <select value={downloadPage} onChange={event => setDownloadPage(Number(event.target.value))}>
+                {pages.map((_, index) => <option key={index} value={index}>Page {index + 1}</option>)}
+              </select>
+            </label>}
+            <button className="secondary small" type="button" disabled={busy} onClick={() => void exportWork('image')}>Download page image</button>
+          </div>
+        </details>
       </div>}
     </section>
     {question ? sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
