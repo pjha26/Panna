@@ -24,6 +24,7 @@ npm run build
 - In the sample's Garden Lab, predict what will happen, change the light or water, and run the two-pot model. Choose **Write what you noticed** to return to the answer. Teacher-uploaded worksheets have general prompts for noticing, connecting, and explaining.
 - In Teacher studio, import a JPG, PNG, or PDF up to 8 MB and 12 pages. For each question, choose its page, enter its text, and mark the question and answer areas. Students can browse the full worksheet and export all pages in their original order.
 - Use **Manage pages** to add, reorder, or remove pages. Reordering carries each question and its marked areas to the page it belongs to.
+- Use **Add thinking activity** on a guided question to write a prediction prompt, a short activity students can try, and a prompt that helps them explain what they noticed. Students' predictions and activity progress stay in their local draft. Their final answer appears in the PDF. Assignment links with activities need the current `worksheet-links` Edge Function.
 - Add worksheets from the file picker, drop a file onto the upload area, take a photo on a supported phone, or start from blank, lined, or grid paper.
 - After marking a question area, use **Scan question text** to extract English or Hindi locally. Review the result before inserting it. Recognition files load when you first use this tool.
 - **My worksheets** keeps worksheets saved on this device. Search by title, sort by name or recent edits, organize worksheets into folders, and restore worksheets from Trash.

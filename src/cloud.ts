@@ -30,7 +30,9 @@ async function request<T>(body: object, token?: string, signal?: AbortSignal): P
 }
 
 export function publishWorksheet(worksheet: Worksheet, teacherToken: string) {
-  return request<PublishedAssignment>({ action: worksheet.extraPages?.length ? 'publish-pages' : 'publish', worksheet }, teacherToken)
+  const action = worksheet.questions.some(question => question.activity) ? 'publish-activity' :
+    worksheet.extraPages?.length ? 'publish-pages' : 'publish'
+  return request<PublishedAssignment>({ action, worksheet }, teacherToken)
 }
 
 export function listAssignments(teacherToken: string) {

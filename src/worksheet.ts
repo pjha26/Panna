@@ -1,3 +1,5 @@
+import type { WorksheetActivity } from '../supabase/functions/worksheet-links/activity'
+
 export interface Region {
   x: number
   y: number
@@ -8,6 +10,7 @@ export interface Region {
 export interface Question {
   id: string
   prompt: string
+  activity?: WorksheetActivity
   page?: number
   questionRegion: Region
   answerRegion: Region

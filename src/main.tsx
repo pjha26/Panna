@@ -10,6 +10,7 @@ import { ReadAloud, stopReading } from './ReadAloud'
 import { Dictation } from './Dictation'
 import { DriveImport } from './DriveImport'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
+import { QuestionActivity, type ActivityStage } from './QuestionActivity'
 import { WorksheetLibrary } from './WorksheetLibrary'
 import { WorksheetBatch } from './WorksheetBatch'
 import { WorksheetMarkup } from './WorksheetMarkup'
@@ -72,6 +73,12 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   const questionImage = pages[questionPage]
   const questionAspect = aspect?.image === questionImage ? aspect.ratio : 0.77
   const completed = worksheet.questions.filter(item => answers[item.id]?.trim()).length
+  const hasDraft = Object.values(answers).some(value => value.trim())
+  const predictionKey = `activity:${question?.id}:prediction`
+  const stageKey = `activity:${question?.id}:stage`
+  const prediction = answers[predictionKey] ?? ''
+  const storedStage = answers[stageKey]
+  const stage: ActivityStage = prediction.trim() && (storedStage === 'test' || storedStage === 'explain') ? storedStage : undefined
   const canShare = Boolean(file && navigator.canShare?.({ files: [file] }))
 
   useEffect(() => {
@@ -204,6 +211,9 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
               <p lang={sample && index === 3 ? 'hi' : undefined}>{sample ? sampleHints[index] : 'Find one clue in the question. What does it make you think of?'}</p>
             </details>
             {sample && <button className="link-button lab-jump" onClick={() => document.getElementById('thinking-lab-title')?.focus()}><FlaskConical size={16} aria-hidden="true" /> Try the garden lab</button>}
+            {question.activity && <button type="button" className="link-button lab-jump" onClick={() => document.getElementById('thinking-lab-title')?.focus()}>
+              <FlaskConical size={16} aria-hidden="true" /> Try the thinking activity
+            </button>}
           </div>
         </div>
         <label className="field-label answer-label" htmlFor="student-answer">Your answer</label>
@@ -220,7 +230,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
           })
           setFile(undefined)
         }} />
-        <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> {completed ? 'Draft saved on this device' : 'Answers stay on this device'}</> : 'Draft could not be saved. Keep this tab open.'}</p>
+        <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> {hasDraft ? 'Draft saved on this device' : 'Answers stay on this device'}</> : 'Draft could not be saved. Keep this tab open.'}</p>
         <div className="question-actions">
           <button className="secondary" disabled={index === 0} onClick={() => goTo(index - 1)}><ArrowLeft size={17} aria-hidden="true" /> Back</button>
           <button className="primary" onClick={() => goTo(index + 1)}>{index === count - 1 ? 'Review answers' : 'Next question'} <ArrowRight size={17} aria-hidden="true" /></button>
@@ -240,7 +250,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
         <div className="question-actions review-actions">
           <button className="primary" disabled={busy} onClick={() => void exportWork('pdf')}><Download size={17} aria-hidden="true" /> Download PDF</button>
           {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
-          {(completed > 0 || marks.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
+          {(hasDraft || marks.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
         </div>
         <details className="page-view-options">
           <summary>More export options</summary>
@@ -256,7 +266,13 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
         </details>
       </div>}
     </section>
-    {question ? sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
+    {question ? question.activity ? <QuestionActivity activity={question.activity} prediction={prediction} stage={stage}
+      onPrediction={value => setAnswers(current => ({
+        ...current, [predictionKey]: value, [stageKey]: value.trim() ? current[stageKey] ?? '' : '',
+      }))}
+      onStage={next => setAnswers(current => ({ ...current, [stageKey]: next ?? '' }))}
+      onExplain={() => answerField.current?.focus()} />
+      : sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
       <h2>Original worksheet</h2>
       <button className="preview-button" aria-label="Open full worksheet" onClick={showWorksheet}>
         <div className="paper"><img src={pages[0]} alt={worksheet.title} /></div>
@@ -307,7 +323,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
         }} />}
     </dialog>
     <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
-      <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers and marks for this worksheet will be removed from this device.</p>
+      <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers, predictions, and marks for this worksheet will be removed from this device.</p>
       <div className="question-actions"><button className="secondary" onClick={() => clearDialog.current?.close()}>Cancel</button><button className="primary" onClick={() => {
         setAnswers({}); setMarks([]); setPast([]); setFuture([]); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
       }}>Clear draft</button></div>

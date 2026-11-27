@@ -410,3 +410,6 @@ dialog::backdrop { background: #172d24a1; }
 .batch-options input { width: auto; min-height: auto; accent-color: var(--accent); }
 .batch-ready { margin-top: .75rem; }
 .batch-ready .assignment-actions { margin-top: .45rem; flex-wrap: wrap; }
+.activity-editor { margin-top: .75rem; }
+.activity-editor h3 { margin: 0; font-size: .96rem; }
+.activity-editor textarea { min-height: 4rem; }

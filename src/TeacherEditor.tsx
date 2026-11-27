@@ -2,11 +2,17 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type Re
 import { ArrowDown, ArrowUp, Camera, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
 import { QuestionOcr } from './QuestionOcr'
 import { DriveImport } from './DriveImport'
+import { ACTIVITY_LIMIT, activityFields, normalizeActivity, type WorksheetActivity } from '../supabase/functions/worksheet-links/activity'
 import { importWorksheetPages, makeTemplate, MAX_WORKSHEET_PAGES, pageTemplates, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
-type DraftQuestion = { prompt: string; page?: number; questionRegion?: Region; answerRegion?: Region }
+type DraftQuestion = { prompt: string; page?: number; activity?: WorksheetActivity; questionRegion?: Region; answerRegion?: Region }
 const emptyQuestion = (page = 0): DraftQuestion => ({ prompt: '', page })
+const activityPrompts = {
+  predict: { label: 'Prediction prompt', placeholder: 'What do you think will happen when you fold the paper?' },
+  test: { label: 'Try it instructions', placeholder: 'Fold a sheet in half twice. Unfold it and count the sections.' },
+  explain: { label: 'Explanation prompt', placeholder: 'What pattern do you notice? What would another fold change?' },
+}
 
 function regionBetween(start: { x: number; y: number }, end: { x: number; y: number }): Region {
   return { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(start.x - end.x), height: Math.abs(start.y - end.y) }
@@ -20,6 +26,11 @@ function point(event: PointerEvent<HTMLDivElement>) {
 
 function sameRegion(left: Region | undefined, right: Region) {
   return left?.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height
+}
+
+function sameActivity(saved?: WorksheetActivity, draft?: WorksheetActivity) {
+  if (!saved || !draft) return saved === draft
+  return activityFields.every(field => saved[field] === draft[field].trim())
 }
 
 export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }: {
@@ -53,11 +64,12 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
     initial.questions.every((item, index) => {
       const draft = questions[index]
       return item.prompt === draft.prompt.trim() &&
+        sameActivity(item.activity, draft.activity) &&
         (item.page ?? 0) === (draft.page ?? 0) &&
         sameRegion(draft.questionRegion, item.questionRegion) &&
         sameRegion(draft.answerRegion, item.answerRegion)
     }) ? initial : null
-  const dirty = !saved && Boolean(initial || title || image || questions.some(item => item.prompt))
+  const dirty = !saved && Boolean(initial || title || image || questions.some(item => item.prompt || item.activity))
 
   useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
 
@@ -68,7 +80,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
   function usePages(nextPages: string[], name: string) {
     setPages(nextPages)
     setTitle(current => current || name.slice(0, 80))
-    setQuestions(current => current.map(({ prompt, page }) => ({ prompt, page: Math.min(page ?? 0, nextPages.length - 1) })))
+    setQuestions(current => current.map(({ prompt, page, activity }) => ({ prompt, activity, page: Math.min(page ?? 0, nextPages.length - 1) })))
     setMark('questionRegion')
     setPreviewPage(undefined)
   }
@@ -127,7 +139,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
     setPages(pages.filter((_, index) => index !== shownPage))
     setQuestions(current => current.map(item => {
       const index = item.page ?? 0
-      if (index === shownPage) return { prompt: item.prompt, page: nextPage }
+      if (index === shownPage) return { prompt: item.prompt, activity: item.activity, page: nextPage }
       return index > shownPage ? { ...item, page: index - 1 } : item
     }))
     setPreviewPage(nextPage)
@@ -161,8 +173,15 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
         setError(`Add the text and mark both areas for question ${index + 1}.`)
         return
       }
+      const activity = normalizeActivity(item.activity)
+      if (item.activity && !activity) {
+        setSelected(index)
+        setPreviewPage(undefined)
+        setError(`Complete all three activity steps for question ${index + 1}, or remove its activity.`)
+        return
+      }
       complete.push({ id: `question-${index + 1}`, prompt: item.prompt.trim(), page: item.page || undefined,
-        questionRegion: item.questionRegion, answerRegion: item.answerRegion })
+        questionRegion: item.questionRegion, answerRegion: item.answerRegion, activity })
     }
     setSaving(true)
     try {
@@ -285,6 +304,22 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
       <label className="field-label" htmlFor="prompt">Question {selected + 1} text</label>
       <textarea id="prompt" value={question.prompt} onChange={event => updateQuestion({ prompt: event.target.value })} rows={3} maxLength={400}
         placeholder="Type the question as it appears on the page." />
+      <div className="activity-editor">
+        {question.activity ? <>
+          <h3>Thinking activity</h3>
+          {activityFields.map(field => <label key={field} className="field-label">
+            {activityPrompts[field].label}
+            <textarea rows={2} maxLength={ACTIVITY_LIMIT} placeholder={activityPrompts[field].placeholder}
+              value={question.activity![field]} onChange={event => {
+                if (question.activity) updateQuestion({ activity: { ...question.activity, [field]: event.target.value } })
+              }} />
+          </label>)}
+          <button type="button" className="link-button danger" onClick={() => updateQuestion({ activity: undefined })}>Remove thinking activity</button>
+        </> : <button type="button" className="secondary small" onClick={() =>
+          updateQuestion({ activity: { predict: '', test: '', explain: '' } })}>
+          <Plus size={16} aria-hidden="true" /> Add thinking activity
+        </button>}
+      </div>
       {image && question.questionRegion && !importing &&
         <QuestionOcr key={`${selected}:${page}:${JSON.stringify(question.questionRegion)}`} image={image} area={question.questionRegion}
           onApply={prompt => updateQuestion({ prompt })} />}

@@ -144,12 +144,13 @@ Deno.serve(async request => {
     const ownerId = request.headers.has('authorization') ? await teacherId(request, origin) : null
     const body = await readBody(request, ownerId !== null)
     if (body.action === 'resolve') return json(await resolve(database(), body.token))
-    if (body.action !== 'publish' && body.action !== 'publish-pages' && body.action !== 'list' && body.action !== 'revoke') {
+    const publishing = body.action === 'publish' || body.action === 'publish-pages' || body.action === 'publish-activity'
+    if (!publishing && body.action !== 'list' && body.action !== 'revoke') {
       return json({ error: 'This assignment action is unavailable.' }, 400)
     }
     if (!ownerId) throw new RequestError(401, 'Sign in as a teacher to manage assignments.')
     const db = database()
-    if (body.action === 'publish' || body.action === 'publish-pages') return json(await publish(db, ownerId, body.worksheet), 201)
+    if (publishing) return json(await publish(db, ownerId, body.worksheet), 201)
     if (body.action === 'list') return json(await list(db, ownerId))
     return json(await revoke(db, ownerId, body.id))
   } catch (error) {

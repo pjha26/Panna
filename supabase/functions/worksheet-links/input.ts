@@ -1,3 +1,5 @@
+import { normalizeActivity } from './activity.ts'
+
 const MAX_BODY_BYTES = 11_250_000
 const MAX_IMAGE_BYTES = 2_500_000
 const MAX_PAGE_BYTES = 8_000_000
@@ -118,11 +120,16 @@ export function parseWorksheet(value: unknown) {
     if (typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > extras.length) {
       throw new RequestError(400, 'Every question must be on an existing worksheet page.')
     }
+    const activity = normalizeActivity(question.activity)
+    if (question.activity !== undefined && !activity) {
+      throw new RequestError(400, 'Complete all three activity steps using up to 240 characters each.')
+    }
     ids.add(question.id)
     return {
       id: question.id,
       prompt: question.prompt.trim(),
       ...(page > 0 ? { page } : {}),
+      ...(activity ? { activity } : {}),
       questionRegion: parseRegion(question.questionRegion),
       answerRegion: parseRegion(question.answerRegion),
     }

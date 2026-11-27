@@ -410,6 +410,16 @@
   animation: turn-in .24s var(--ease) both;
 }
 .thinking-move svg { flex-shrink: 0; margin-top: 3px; }
+.activity-step { display: grid; gap: .5rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
+.activity-step:last-child { border-bottom: 0; padding-bottom: 0; }
+.activity-step h3 { margin: 0; font-size: .92rem; }
+.activity-step p, .activity-step .field-label { font-size: .88rem; }
+.activity-step .field-label { margin: 0; }
+.activity-step textarea { min-height: 4rem; }
+.activity-step button { justify-self: start; }
+@media (prefers-reduced-motion: no-preference) {
+  .activity-reveal { animation: turn-in .24s var(--ease) both; }
+}
 
 @keyframes turn-in {
   from { opacity: .5; transform: translateY(4px); }
