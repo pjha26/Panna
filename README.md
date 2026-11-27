@@ -15,7 +15,7 @@ npm run build
 ## Try the workflow
 
 - The student view opens with a five-question English and Hindi sample. Answer a few questions, reload to check the local draft, then review and download the PDF.
-- In Teacher studio, import a single JPG or PNG, enter the question text, and mark the question and answer areas. Open the worksheet in student view to try it on the same device.
+- In Teacher studio, import a JPG, PNG or single-page PDF up to 8 MB, enter the question text, and mark the question and answer areas. Open the worksheet in student view to try it on the same device.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 
 ## Backend

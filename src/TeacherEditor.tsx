@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
-import { importWorksheetImage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
+import { importWorksheetPage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
 type DraftQuestion = { prompt: string; questionRegion?: Region; answerRegion?: Region }
@@ -36,17 +36,17 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
     setQuestions(current => current.map((item, index) => index === selected ? { ...item, ...changes } : item))
   }
 
-  async function importImage(file: File) {
+  async function importPage(file: File) {
     setError('')
     setImporting(true)
     try {
-      const nextImage = await importWorksheetImage(file)
+      const nextImage = await importWorksheetPage(file)
       setImage(nextImage)
       setTitle(current => current || file.name.replace(/\.[^.]+$/, '').slice(0, 80))
       setQuestions(current => current.map(({ prompt }) => ({ prompt })))
       setMark('questionRegion')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The image could not be imported.')
+      setError(cause instanceof Error ? cause.message : 'The worksheet could not be imported.')
     } finally {
       setImporting(false)
     }
@@ -109,10 +109,11 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
       <label className="field-label" htmlFor="worksheet-title">Worksheet title</label>
       <input id="worksheet-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={80} placeholder="e.g. The School Garden" />
       <label className="upload-control">
-        <Upload size={17} aria-hidden="true" /> {importing ? 'Opening image…' : image ? 'Replace page image' : 'Upload page image'}
-        <input type="file" accept="image/jpeg,image/png" disabled={importing} onChange={event => {
+        <Upload size={17} aria-hidden="true" /> {importing ? 'Opening worksheet…' : image ? 'Replace worksheet file' : 'Upload a worksheet'}
+        <input type="file" accept="image/jpeg,image/png,application/pdf,.pdf" disabled={importing} onChange={event => {
           const file = event.target.files?.[0]
-          if (file) void importImage(file)
+          event.target.value = ''
+          if (file) void importPage(file)
         }} />
       </label>
       <div className="section-rule" />
@@ -172,7 +173,7 @@ export function TeacherEditor({ initial, onOpen, sharing }: {
         {question.questionRegion && <span className="mark region-question" style={regionStyle(question.questionRegion)} />}
         {question.answerRegion && <span className="mark region-answer" style={regionStyle(question.answerRegion)} />}
         {draftRegion && <span className={`mark region-${mark === 'questionRegion' ? 'question' : 'answer'} drawing`} style={regionStyle(draftRegion)} />}
-      </div> : <div className="empty-page"><FileImage size={34} aria-hidden="true" /><p>Upload a worksheet image to mark its questions.</p><span>JPG or PNG up to 8 MB</span></div>}
+      </div> : <div className="empty-page"><FileImage size={34} aria-hidden="true" /><p>Upload a worksheet to mark its questions.</p><span>JPG, PNG or single-page PDF up to 8 MB</span></div>}
     </section>
   </main>
 }

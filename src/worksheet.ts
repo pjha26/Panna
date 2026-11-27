@@ -20,6 +20,8 @@ export interface Worksheet {
 }
 
 export type Answers = Record<string, string>
+export const MAX_WORKSHEET_SIDE = 1800
+const MAX_WORKSHEET_UPLOAD = 8 * 1024 * 1024
 
 export function regionStyle(region: Region) {
   return {
@@ -39,14 +41,21 @@ export function loadImage(source: string): Promise<HTMLImageElement> {
   })
 }
 
-export async function importWorksheetImage(file: File): Promise<string> {
-  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 8 * 1024 * 1024) {
-    throw new Error('Choose a JPG or PNG image under 8 MB.')
+export async function importWorksheetPage(file: File): Promise<string> {
+  if (!file.size || file.size > MAX_WORKSHEET_UPLOAD) {
+    throw new Error('Choose a worksheet file between 1 byte and 8 MB.')
+  }
+  if (file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name))) {
+    const { renderPdfPage } = await import('./pdf-import')
+    return renderPdfPage(file, MAX_WORKSHEET_SIDE)
+  }
+  if (!['image/jpeg', 'image/png'].includes(file.type)) {
+    throw new Error('Choose a JPG, PNG or single-page PDF.')
   }
   const source = URL.createObjectURL(file)
   try {
     const image = await loadImage(source)
-    const scale = Math.min(1, 1800 / Math.max(image.width, image.height))
+    const scale = Math.min(1, MAX_WORKSHEET_SIDE / Math.max(image.width, image.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.width * scale))
     canvas.height = Math.max(1, Math.round(image.height * scale))
