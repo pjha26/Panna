@@ -1,14 +1,24 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardList, Download, Expand, FileText, GraduationCap, Leaf, Pencil, Share2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Download, Expand, FileText, FlaskConical, GraduationCap, Lightbulb, Pencil, Share2, Sprout, X } from 'lucide-react'
+import '@fontsource-variable/lexend'
 import '@fontsource/noto-sans-devanagari/400.css'
 import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
 import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetPdf } from './pdf'
+import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, storeLocalWorksheet, type Region, type Worksheet } from './worksheet'
 import './styles.css'
+import './student.css'
 
 const TeacherSharing = lazy(() => import('./TeacherSharing'))
+const sampleHints = [
+  'In the garden lab, change one thing for Pot B. What difference do you notice?',
+  'Imagine a windy day. What part of the plant might help it stay in place?',
+  'Think about where water goes when you pour it onto soil and onto a path.',
+  'एक काम चुनो। सोचो कि उससे पौधे को कैसे मदद मिलेगी।',
+  'Think of someone at your school. What might the garden help them do or learn?',
+]
 
 function WorksheetImage({ worksheet, highlight }: { worksheet: Worksheet; highlight?: Region }) {
   return <div className="paper">
@@ -28,6 +38,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   const [aspect, setAspect] = useState<number>()
   const dialog = useRef<HTMLDialogElement>(null)
   const clearDialog = useRef<HTMLDialogElement>(null)
+  const answerField = useRef<HTMLTextAreaElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const userNavigated = useRef(false)
   const count = worksheet.questions.length
@@ -76,42 +87,54 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
 
   const crop = question?.questionRegion
   return <main className="student-layout">
-    <aside className="progress-pane pane">
-      <div className="aside-heading"><ClipboardList size={18} aria-hidden="true" /><h2>Progress</h2></div>
-      <div className="progress-score"><strong>{completed} of {count}</strong><span>answered</span></div>
-      <progress value={completed} max={count} aria-label="Questions answered" />
+    <section className="lesson-heading" aria-labelledby="worksheet-heading">
+      <div>
+        {sample && <span className="worksheet-kind"><Sprout size={16} aria-hidden="true" /> Practice worksheet</span>}
+        <h1 id="worksheet-heading">{worksheet.title}</h1>
+        <p>{sample ? 'Look for a clue, test an idea, and explain what you think.' : 'Take it one question at a time and explain your thinking.'}</p>
+      </div>
+      <button className="secondary worksheet-open" onClick={() => dialog.current?.showModal()}><Expand size={17} aria-hidden="true" /> Full worksheet</button>
+    </section>
+    <section className="progress-pane" aria-label="Worksheet progress">
       <nav className="question-list" aria-label="Jump to question">
         {worksheet.questions.map((item, position) => {
           const done = Boolean(answers[item.id]?.trim())
           return <button key={item.id} className={position === index ? 'question-link current' : 'question-link'} aria-current={position === index ? 'step' : undefined}
             aria-label={`Question ${position + 1}${done ? ', answered' : ', unanswered'}`} onClick={() => goTo(position)}>
-            <span className={done ? 'step-number done' : 'step-number'}>{done ? <Check size={14} aria-hidden="true" /> : position + 1}</span>
-            <span>Question {position + 1}</span>
+            {done ? <Check size={18} aria-hidden="true" /> : position + 1}
           </button>
         })}
       </nav>
-      <button className="link-button review-link" onClick={() => goTo(count)}><FileText size={15} aria-hidden="true" /> Review answers</button>
-      {completed > 0 && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
-    </aside>
+      <div className="progress-right">
+        <div className="progress-score"><span>{completed} of {count} answered</span><progress value={completed} max={count} aria-label="Questions answered" /></div>
+        <button className="link-button review-link" onClick={() => goTo(count)}><FileText size={16} aria-hidden="true" /> Review answers</button>
+      </div>
+    </section>
     <section className="task">
-      <h1>{worksheet.title}</h1>
-      <p className="task-description">{sample ? 'Read each question and write a short answer.' : 'Work through the questions at your own pace.'}</p>
       {question ? <div className="question-card pane">
-        <div className="question-meta"><span><Pencil size={15} aria-hidden="true" /> Question {index + 1} of {count}</span>
-          <button className="link-button mobile-preview" onClick={() => dialog.current?.showModal()}><Expand size={15} aria-hidden="true" /> Full page</button></div>
-        <h2 ref={heading} tabIndex={-1}>{question.prompt}</h2>
-        {!sample && crop && <div className="question-crop" style={{ aspectRatio: (aspect ?? 0.77) * crop.width / crop.height }}>
-          <img src={worksheet.image} alt="" onLoad={event => setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)} style={{
-            width: `${100 / crop.width}%`, left: `${-crop.x / crop.width * 100}%`, top: `${-crop.y / crop.height * 100}%`,
-          }} />
-        </div>}
-        <label className="field-label" htmlFor="student-answer">Your answer</label>
-        <textarea id="student-answer" value={answers[question.id] ?? ''} maxLength={1200} placeholder="Type your answer here…" onChange={event => {
+        <div className="question-copy" key={question.id}>
+          <div className="question-meta"><Pencil size={16} aria-hidden="true" /> Question {index + 1} of {count}</div>
+          <h2 ref={heading} tabIndex={-1} lang={sample && index === 3 ? 'hi' : undefined}>{question.prompt}</h2>
+          {!sample && crop && <div className="question-crop" style={{ aspectRatio: (aspect ?? 0.77) * crop.width / crop.height }}>
+            <img src={worksheet.image} alt="" onLoad={event => setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)} style={{
+              width: `${100 / crop.width}%`, left: `${-crop.x / crop.width * 100}%`, top: `${-crop.y / crop.height * 100}%`,
+            }} />
+          </div>}
+          <div className="question-tools">
+            <details className="thinking-hint">
+              <summary><Lightbulb size={17} aria-hidden="true" /> Need a starting point?</summary>
+              <p lang={sample && index === 3 ? 'hi' : undefined}>{sample ? sampleHints[index] : 'Find one clue in the question. What does it make you think of?'}</p>
+            </details>
+            {sample && <button className="link-button lab-jump" onClick={() => document.getElementById('thinking-lab-title')?.focus()}><FlaskConical size={16} aria-hidden="true" /> Try the garden lab</button>}
+          </div>
+        </div>
+        <label className="field-label answer-label" htmlFor="student-answer">Your answer</label>
+        <textarea ref={answerField} id="student-answer" value={answers[question.id] ?? ''} maxLength={1200} placeholder="Write what you think and why…" onChange={event => {
           const value = event.target.value
           setAnswers(current => ({ ...current, [question.id]: value }))
           setFile(undefined)
         }} />
-        <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> Draft saved on this device</> : 'Draft could not be saved. Keep this tab open.'}</p>
+        <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> {completed ? 'Draft saved on this device' : 'Answers stay on this device'}</> : 'Draft could not be saved. Keep this tab open.'}</p>
         <div className="question-actions">
           <button className="secondary" disabled={index === 0} onClick={() => goTo(index - 1)}><ArrowLeft size={17} aria-hidden="true" /> Back</button>
           <button className="primary" onClick={() => goTo(index + 1)}>{index === count - 1 ? 'Review answers' : 'Next question'} <ArrowRight size={17} aria-hidden="true" /></button>
@@ -130,16 +153,16 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <div className="question-actions review-actions">
           <button className="primary" disabled={busy} onClick={() => void makePdf()}><Download size={17} aria-hidden="true" /> {busy ? 'Creating PDF…' : 'Download PDF'}</button>
           {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
+          {completed > 0 && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
         </div>
       </div>}
     </section>
-    <aside className="preview-pane">
-      <div className="aside-heading"><FileText size={18} aria-hidden="true" /><h2>Original worksheet</h2></div>
+    {question ? sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
+      <h2>Original worksheet</h2>
       <button className="preview-button" aria-label="Open full worksheet" onClick={() => dialog.current?.showModal()}>
-        <WorksheetImage worksheet={worksheet} highlight={question?.questionRegion} />
+        <WorksheetImage worksheet={worksheet} />
       </button>
-      <button className="link-button preview-link" onClick={() => dialog.current?.showModal()}><Expand size={15} aria-hidden="true" /> View full page</button>
-    </aside>
+    </aside>}
     <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title">
       <div className="dialog-heading"><h2 id="preview-dialog-title">Original worksheet</h2><button className="icon-button" aria-label="Close worksheet" onClick={() => dialog.current?.close()}><X size={21} /></button></div>
       <WorksheetImage worksheet={worksheet} highlight={question?.questionRegion} />
@@ -196,10 +219,10 @@ function App() {
             setAssignment(null)
           }
           setMode('sample')
-        }}><span className="brand-mark"><BookOpen size={22} aria-hidden="true" /></span><span>Page by Page</span></button>
+        }}><span className="brand-mark"><BookOpen size={22} aria-hidden="true" /></span><span>Panna</span></button>
         {assignment === null && <nav className="main-nav" aria-label="Workspace">
           <button className={mode !== 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode !== 'teacher' ? 'page' : undefined}
-            onClick={() => { if (mode === 'teacher') setMode(custom ? 'custom' : 'sample') }}><Leaf size={16} aria-hidden="true" /> Student view</button>
+            onClick={() => { if (mode === 'teacher') setMode(custom ? 'custom' : 'sample') }}><BookOpen size={16} aria-hidden="true" /> Student view</button>
           <button className={mode === 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode === 'teacher' ? 'page' : undefined}
             onClick={() => setMode('teacher')}><GraduationCap size={18} aria-hidden="true" /> Teacher studio</button>
         </nav>}
