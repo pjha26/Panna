@@ -313,7 +313,7 @@ dialog::backdrop { background: #172d24a1; }
 .library-items button { text-align: left; overflow-wrap: anywhere; }
 .library-items button[aria-pressed="true"] { background: #dfebd9; border-color: #8cac85; }
 
-#question-page, .dictation-tools select, .text-mark-editor select, .library-fields select {
+#question-page, .dictation-tools select, .text-mark-editor select, .library-fields select, .page-management select {
   width: 100%;
   min-height: 44px;
   padding: .65rem;
@@ -400,3 +400,4 @@ dialog::backdrop { background: #172d24a1; }
 [data-tone="contrast"] > img { filter: grayscale(1) contrast(1.55); }
 [data-tone="warm"] > img { filter: sepia(.36) brightness(.98); }
 [data-tone="cool"] > img { filter: sepia(.35) hue-rotate(155deg) brightness(.98); }
+.marking-page.browse { touch-action: auto; cursor: default; }

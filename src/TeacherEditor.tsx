@@ -32,6 +32,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
   const [pages, setPages] = useState(() => initial ? worksheetPages(initial) : [])
   const [questions, setQuestions] = useState<DraftQuestion[]>(initial?.questions ?? [emptyQuestion()])
   const [selected, setSelected] = useState(0)
+  const [previewPage, setPreviewPage] = useState<number>()
   const [mark, setMark] = useState<Mark>('questionRegion')
   const [draftRegion, setDraftRegion] = useState<Region>()
   const [error, setError] = useState('')
@@ -41,6 +42,9 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
   const question = questions[selected]
   const page = question.page ?? 0
   const image = pages[page]
+  const shownPage = previewPage ?? page
+  const previewImage = pages[shownPage]
+  const canMark = shownPage === page && !importing
   const savedPages = initial ? worksheetPages(initial) : []
   const saved = initial?.title === title.trim() &&
     savedPages.length === pages.length && savedPages.every((source, index) => source === pages[index]) &&
@@ -65,6 +69,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
     setTitle(current => current || name.slice(0, 80))
     setQuestions(current => current.map(({ prompt, page }) => ({ prompt, page: Math.min(page ?? 0, nextPages.length - 1) })))
     setMark('questionRegion')
+    setPreviewPage(undefined)
   }
 
   async function importPage(file: File) {
@@ -78,6 +83,54 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
     } finally {
       setImporting(false)
     }
+  }
+
+  async function appendPages(files: File[]) {
+    setError('')
+    setImporting(true)
+    try {
+      if (pages.length + files.length > MAX_WORKSHEET_PAGES) throw Error(`A worksheet can contain up to ${MAX_WORKSHEET_PAGES} pages.`)
+      const added: string[] = []
+      for (const file of files) {
+        added.push(...await importWorksheetPages(file))
+        if (pages.length + added.length > MAX_WORKSHEET_PAGES) throw Error(`A worksheet can contain up to ${MAX_WORKSHEET_PAGES} pages.`)
+      }
+      setPreviewPage(pages.length)
+      setPages([...pages, ...added])
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The pages could not be added.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function movePage(direction: -1 | 1) {
+    const target = shownPage + direction
+    if (target < 0 || target >= pages.length) return
+    const next = [...pages]
+    next[shownPage] = pages[target]
+    next[target] = pages[shownPage]
+    setPages(next)
+    setQuestions(current => current.map(item => {
+      const index = item.page ?? 0
+      return { ...item, page: index === shownPage ? target : index === target ? shownPage : index }
+    }))
+    setPreviewPage(target)
+  }
+
+  function removePage() {
+    if (pages.length < 2) return
+    const affected = questions.some(item => (item.page ?? 0) === shownPage)
+    if (affected && !window.confirm('Remove this page? Its questions will move to the next available page and need new areas.')) return
+    const nextPage = Math.min(shownPage, pages.length - 2)
+    setPages(pages.filter((_, index) => index !== shownPage))
+    setQuestions(current => current.map(item => {
+      const index = item.page ?? 0
+      if (index === shownPage) return { prompt: item.prompt, page: nextPage }
+      return index > shownPage ? { ...item, page: index - 1 } : item
+    }))
+    setPreviewPage(nextPage)
+    setMark('questionRegion')
   }
 
   function finishMark(event: PointerEvent<HTMLDivElement>) {
@@ -103,6 +156,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
     for (const [index, item] of questions.entries()) {
       if (!item.prompt.trim() || !item.questionRegion || !item.answerRegion) {
         setSelected(index)
+        setPreviewPage(undefined)
         setError(`Add the text and mark both areas for question ${index + 1}.`)
         return
       }
@@ -131,6 +185,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
       return ordered
     })
     setSelected(destination)
+    setPreviewPage(undefined)
     setError('')
   }
 
@@ -186,16 +241,42 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
             }}>{template}</button>)}
         </div>
       </details>
+      {!!pages.length && <details className="coordinate-control page-management">
+        <summary>Manage pages</summary>
+        <label className="upload-control"><Plus size={16} aria-hidden="true" /> Add pages
+          <input aria-label="Choose files to add as pages" type="file" multiple accept="image/jpeg,image/png,application/pdf,.pdf"
+            disabled={importing || pages.length >= MAX_WORKSHEET_PAGES} onChange={event => {
+              const files = Array.from(event.currentTarget.files ?? [])
+              event.currentTarget.value = ''
+              if (files.length) void appendPages(files)
+            }} />
+        </label>
+        {pages.length > 1 && <>
+          <label className="field-label">Page to manage
+            <select value={shownPage} disabled={importing} onChange={event => setPreviewPage(Number(event.currentTarget.value))}>
+              {pages.map((_, index) => <option key={index} value={index}>Page {index + 1} of {pages.length}</option>)}
+            </select>
+          </label>
+          <div className="mark-options">
+            <button className="secondary small" disabled={importing || shownPage === 0} onClick={() => movePage(-1)}>Move page earlier</button>
+            <button className="secondary small" disabled={importing || shownPage === pages.length - 1} onClick={() => movePage(1)}>Move page later</button>
+            <button className="link-button danger" disabled={importing} onClick={removePage}>Remove page</button>
+          </div>
+        </>}
+      </details>}
       <div className="section-rule" />
       <div className="editor-heading"><h2>Questions</h2><button className="secondary small" disabled={questions.length >= 15} onClick={() => {
-        setQuestions(current => [...current, emptyQuestion(page)])
+        setQuestions(current => [...current, emptyQuestion(shownPage)])
         setSelected(questions.length)
+        setPreviewPage(undefined)
         setMark('questionRegion')
         setError('')
       }}><Plus size={16} aria-hidden="true" /> Add question</button></div>
       <div className="question-tabs" aria-label="Questions to edit">
         {questions.map((item, index) => <button key={index} className={selected === index ? 'tab selected' : 'tab'} aria-pressed={selected === index}
-          aria-label={`Edit question ${index + 1}`} onClick={() => { setSelected(index); setMark(item.questionRegion ? 'answerRegion' : 'questionRegion'); setError('') }}>
+          aria-label={`Edit question ${index + 1}`} onClick={() => {
+            setSelected(index); setPreviewPage(undefined); setMark(item.questionRegion ? 'answerRegion' : 'questionRegion'); setError('')
+          }}>
           {index + 1}{item.prompt && item.questionRegion && item.answerRegion && <Check size={12} aria-hidden="true" />}
         </button>)}
       </div>
@@ -212,6 +293,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
           if ((question.questionRegion || question.answerRegion) &&
             !window.confirm('Move this question to another page and mark its areas again?')) return
           updateQuestion({ page: next, questionRegion: undefined, answerRegion: undefined })
+          setPreviewPage(undefined)
           setMark('questionRegion')
           setError('')
         }}>
@@ -242,6 +324,7 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
         <button className="link-button danger" onClick={() => {
           setQuestions(current => current.filter((_, index) => index !== selected))
           setSelected(Math.max(0, selected - 1))
+          setPreviewPage(undefined)
           setMark('questionRegion')
           setError('')
         }}><Trash2 size={15} aria-hidden="true" /> Remove question</button>
@@ -259,17 +342,20 @@ export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }
       {sharing?.(saved)}
     </section>
     <section className="editor-page pane" aria-label="Worksheet page">
-      <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>{pages.length > 1 ? `Page ${page + 1} of ${pages.length}` : 'Worksheet page'}</h2></div>
-      {image ? <div className="marking-page" onPointerDown={event => {
-        if (!event.isPrimary || event.button !== 0) return
+      <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>{pages.length > 1 ? `Page ${shownPage + 1} of ${pages.length}` : 'Worksheet page'}</h2></div>
+      {previewImage && shownPage !== page && <p className="field-help">
+        The selected question is on page {page + 1}. <button className="link-button" onClick={() => setPreviewPage(undefined)}>Go to question page</button>
+      </p>}
+      {previewImage ? <div className={canMark ? 'marking-page' : 'marking-page browse'} onPointerDown={event => {
+        if (!canMark || !event.isPrimary || event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
         start.current = point(event)
       }} onPointerMove={event => { if (start.current) setDraftRegion(regionBetween(start.current, point(event))) }}
       onPointerUp={finishMark} onPointerCancel={() => { start.current = null; setDraftRegion(undefined) }}>
-        <img src={image} alt="Uploaded worksheet page" draggable={false} />
-        {question.questionRegion && <span className="mark region-question" style={regionStyle(question.questionRegion)} />}
-        {question.answerRegion && <span className="mark region-answer" style={regionStyle(question.answerRegion)} />}
-        {draftRegion && <span className={`mark region-${mark === 'questionRegion' ? 'question' : 'answer'} drawing`} style={regionStyle(draftRegion)} />}
+        <img src={previewImage} alt="Uploaded worksheet page" draggable={false} />
+        {canMark && question.questionRegion && <span className="mark region-question" style={regionStyle(question.questionRegion)} />}
+        {canMark && question.answerRegion && <span className="mark region-answer" style={regionStyle(question.answerRegion)} />}
+        {canMark && draftRegion && <span className={`mark region-${mark === 'questionRegion' ? 'question' : 'answer'} drawing`} style={regionStyle(draftRegion)} />}
       </div> : <div className="empty-page"><FileImage size={34} aria-hidden="true" /><p>Upload a worksheet to mark its questions.</p><span>JPG, PNG or PDF up to 8 MB and {MAX_WORKSHEET_PAGES} pages</span></div>}
     </section>
   </main>
