@@ -48,6 +48,35 @@ export function worksheetPages(worksheet: Worksheet) {
   return [worksheet.image, ...(worksheet.extraPages ?? [])]
 }
 
+export const pageTemplates = ['Blank', 'Lined', 'Grid'] as const
+
+export function makeTemplate(template: typeof pageTemplates[number]) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 960
+  canvas.height = 1240
+  const context = canvas.getContext('2d')!
+  context.fillStyle = 'white'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  if (template !== 'Blank') {
+    const gap = template === 'Grid' ? 32 : 48
+    context.strokeStyle = '#c3d0db'
+    context.lineWidth = 1.25
+    context.beginPath()
+    for (let row = 80; row < canvas.height - 60; row += gap) {
+      context.moveTo(64, row)
+      context.lineTo(canvas.width - 64, row)
+    }
+    if (template === 'Grid') {
+      for (let col = 64; col <= canvas.width - 64; col += gap) {
+        context.moveTo(col, 80)
+        context.lineTo(col, 1168)
+      }
+    }
+    context.stroke()
+  }
+  return canvas.toDataURL('image/jpeg', .89)
+}
+
 export async function importWorksheetPages(file: File): Promise<string[]> {
   if (!file.size || file.size > MAX_WORKSHEET_UPLOAD) {
     throw new Error('Choose a worksheet file between 1 byte and 8 MB.')

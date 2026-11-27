@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
-import { importWorksheetPages, MAX_WORKSHEET_PAGES, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
+import { ArrowDown, ArrowUp, Camera, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
+import { importWorksheetPages, makeTemplate, MAX_WORKSHEET_PAGES, pageTemplates, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
 type DraftQuestion = { prompt: string; page?: number; questionRegion?: Region; answerRegion?: Region }
@@ -58,15 +58,19 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
     setQuestions(current => current.map((item, index) => index === selected ? { ...item, ...changes } : item))
   }
 
+  function usePages(nextPages: string[], name: string) {
+    setPages(nextPages)
+    setTitle(current => current || name.slice(0, 80))
+    setQuestions(current => current.map(({ prompt, page }) => ({ prompt, page: Math.min(page ?? 0, nextPages.length - 1) })))
+    setMark('questionRegion')
+  }
+
   async function importPage(file: File) {
     setError('')
     setImporting(true)
     try {
       const nextPages = await importWorksheetPages(file)
-      setPages(nextPages)
-      setTitle(current => current || file.name.replace(/\.[^.]+$/, '').slice(0, 80))
-      setQuestions(current => current.map(({ prompt, page }) => ({ prompt, page: Math.min(page ?? 0, nextPages.length - 1) })))
-      setMark('questionRegion')
+      usePages(nextPages, file.name.replace(/\.[^.]+$/, ''))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The worksheet could not be imported.')
     } finally {
@@ -147,14 +151,39 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       <p className="muted">Upload a worksheet and mark where each question and answer belong.</p>
       <label className="field-label" htmlFor="worksheet-title">Worksheet title</label>
       <input id="worksheet-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={80} placeholder="e.g. The School Garden" />
-      <label className="upload-control">
+      <label className="upload-control" onDragOver={event => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+      }} onDrop={event => {
+        event.preventDefault()
+        const file = event.dataTransfer.files[0]
+        if (file && !importing) void importPage(file)
+      }}>
         <Upload size={17} aria-hidden="true" /> {importing ? 'Opening worksheet…' : image ? 'Replace worksheet file' : 'Upload a worksheet'}
-        <input type="file" accept="image/jpeg,image/png,application/pdf,.pdf" disabled={importing} onChange={event => {
+        <input aria-label="Choose worksheet file" type="file" accept="image/jpeg,image/png,application/pdf,.pdf" disabled={importing} onChange={event => {
           const file = event.target.files?.[0]
           event.target.value = ''
           if (file) void importPage(file)
         }} />
       </label>
+      <label className="upload-control">
+        <Camera size={17} aria-hidden="true" /> Take a worksheet photo
+        <input aria-label="Take a worksheet photo" type="file" accept="image/jpeg,image/png" capture="environment" disabled={importing} onChange={event => {
+          const photo = event.target.files?.[0]
+          event.target.value = ''
+          if (photo) void importPage(photo)
+        }} />
+      </label>
+      <details className="page-templates coordinate-control">
+        <summary>Start with a page template</summary>
+        <div className="mark-options">
+          {pageTemplates.map(template => <button key={template} type="button" className="secondary small" disabled={importing}
+            onClick={() => {
+              if (image && !window.confirm('Replace the current pages with this template?')) return
+              setError('')
+              usePages([makeTemplate(template)], `${template} worksheet`)
+            }}>{template}</button>)}
+        </div>
+      </details>
       <div className="section-rule" />
       <div className="editor-heading"><h2>Questions</h2><button className="secondary small" disabled={questions.length >= 15} onClick={() => {
         setQuestions(current => [...current, emptyQuestion(page)])

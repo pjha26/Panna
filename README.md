@@ -19,6 +19,7 @@ npm run build
 - Open **Full worksheet** to draw or highlight on the original page. Marks save on this device and appear in the exported PDF. Use **Browse** to scroll and **Undo mark** or **Redo mark** to revise.
 - In the sample's Garden Lab, predict what will happen, change the light or water, and run the two-pot model. Choose **Write what you noticed** to return to the answer. Teacher-uploaded worksheets have general prompts for noticing, connecting, and explaining.
 - In Teacher studio, import a JPG, PNG, or PDF up to 8 MB and 12 pages. For each question, choose its page, enter its text, and mark the question and answer areas. Students can browse the full worksheet and export all pages in their original order.
+- Add worksheets from the file picker, drop a file onto the upload area, take a photo on a supported phone, or start from blank, lined, or grid paper.
 - **My worksheets** keeps the worksheets saved on this device. Start a new worksheet or search and reopen an existing one by title.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 
