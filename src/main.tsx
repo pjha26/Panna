@@ -264,6 +264,7 @@ function App() {
   const [selected, setSelected] = useState<string>(() => crypto.randomUUID())
   const [libraryReady, setLibraryReady] = useState(false)
   const [libraryError, setLibraryError] = useState(false)
+  const [libraryNotice, setLibraryNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [mode, setMode] = useState<'sample' | 'custom' | 'teacher'>('sample')
@@ -278,7 +279,8 @@ function App() {
     function open(entries: LibraryEntry[]) {
       if (cancelled) return
       setEntries(entries)
-      if (entries[0]) setSelected(entries[0].id)
+      const first = entries.find(entry => !entry.trashedAt)
+      if (first) setSelected(first.id)
       setLibraryReady(true)
     }
     void loadLibrary().then(open, () => {
@@ -288,8 +290,29 @@ function App() {
     })
     return () => { cancelled = true }
   }, [hasWorkspace])
-  const custom = entries.find(entry => entry.id === selected)?.worksheet ?? null
+  const selectedEntry = entries.find(entry => entry.id === selected && !entry.trashedAt)
+  const custom = selectedEntry?.worksheet ?? null
   const worksheet = mode === 'custom' ? custom : sample
+
+  async function organize(entry: LibraryEntry) {
+    const discard = entry.trashedAt && entry.id === selected && dirty
+    if (discard && !window.confirm('Move this worksheet to trash without saving your edits?')) return
+    setSaving(true)
+    setLibraryNotice('')
+    try {
+      await saveLibraryEntry(entry)
+      setEntries(current => current.map(item => item.id === entry.id ? entry : item))
+      if (entry.trashedAt && entry.id === selected) {
+        setSelected(entries.find(item => item.id !== entry.id && !item.trashedAt)?.id ?? crypto.randomUUID())
+      }
+      setLibraryError(false)
+      setLibraryNotice(entry.trashedAt ? 'Worksheet moved to trash.' : 'Worksheet library updated.')
+    } catch {
+      setLibraryNotice('The library change could not be saved on this device.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return <>
     <header className="site-header">
@@ -311,11 +334,12 @@ function App() {
     </header>
     {assignment !== null ? <SharedWorksheet key={assignment} token={assignment} /> :
       mode === 'teacher' ? libraryReady ? <>
-        <WorksheetLibrary entries={entries} selected={selected} busy={saving} onSelect={id => {
+        <WorksheetLibrary entries={entries} selected={selected} busy={saving} onChange={entry => void organize(entry)} onSelect={id => {
           if (id !== selected && (!dirty || window.confirm('Leave this worksheet without saving your changes?'))) setSelected(id)
         }} />
         {libraryError && <p className="library-message field-help" role="status">This browser could not open worksheet storage.</p>}
-        <TeacherEditor key={selected} initial={custom} onDirty={setDirty} sharing={cloudEnabled && clerkKey ? saved =>
+        {libraryNotice && <p className="library-message field-help" role="status">{libraryNotice}</p>}
+        <TeacherEditor key={selected} initial={custom} onDirty={setDirty} libraryBusy={saving} sharing={cloudEnabled && clerkKey ? saved =>
           <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
             <TeacherSharing publishableKey={clerkKey} worksheet={saved} />
           </Suspense> : undefined} onSave={async (next, preview) => {
@@ -325,7 +349,7 @@ function App() {
           }
           setSaving(true)
           try {
-            const entry = { id: selected, worksheet: next, updatedAt: Date.now() }
+            const entry = { ...selectedEntry, id: selected, worksheet: next, updatedAt: Date.now() }
             await saveLibraryEntry(entry)
             setEntries(current => [entry, ...current.filter(item => item.id !== selected)])
             setLibraryError(false)

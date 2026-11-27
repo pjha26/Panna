@@ -4,6 +4,8 @@ export interface LibraryEntry {
   id: string
   worksheet: Worksheet
   updatedAt: number
+  folder?: string
+  trashedAt?: number
 }
 
 const legacyKey = 'page-by-page:worksheet'

@@ -22,7 +22,7 @@ npm run build
 - In Teacher studio, import a JPG, PNG, or PDF up to 8 MB and 12 pages. For each question, choose its page, enter its text, and mark the question and answer areas. Students can browse the full worksheet and export all pages in their original order.
 - Add worksheets from the file picker, drop a file onto the upload area, take a photo on a supported phone, or start from blank, lined, or grid paper.
 - After marking a question area, use **Scan question text** to extract English or Hindi locally. Review the result before inserting it. Recognition files load when you first use this tool.
-- **My worksheets** keeps the worksheets saved on this device. Start a new worksheet or search and reopen an existing one by title.
+- **My worksheets** keeps worksheets saved on this device. Search by title, sort by name or recent edits, organize worksheets into folders, and restore worksheets from Trash.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 
 ## Backend

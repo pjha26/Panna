@@ -21,10 +21,11 @@ function sameRegion(left: Region | undefined, right: Region) {
   return left?.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height
 }
 
-export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
+export function TeacherEditor({ initial, onSave, onDirty, libraryBusy, sharing }: {
   initial: Worksheet | null
   onSave: (worksheet: Worksheet, preview: boolean) => Promise<void>
   onDirty: (dirty: boolean) => void
+  libraryBusy: boolean
   sharing?: (saved: Worksheet | null) => ReactNode
 }) {
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -247,8 +248,8 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       </div>}
       {error && <p className="error-message" role="alert">{error}</p>}
       <div className="editor-save-actions">
-        <button className="primary" disabled={importing || saving || !!saved} onClick={() => void saveWorksheet(false)}>Save worksheet</button>
-        <button className="secondary" disabled={importing || saving} onClick={() => void saveWorksheet(true)}>
+        <button className="primary" disabled={importing || saving || libraryBusy || !!saved} onClick={() => void saveWorksheet(false)}>Save worksheet</button>
+        <button className="secondary" disabled={importing || saving || libraryBusy} onClick={() => void saveWorksheet(true)}>
           {saved ? 'Preview as student' : 'Save and preview'}
         </button>
       </div>
