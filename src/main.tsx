@@ -8,7 +8,9 @@ import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetPdf } from './pdf'
 import { ReadAloud } from './ReadAloud'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
-import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, storeLocalWorksheet, type Region, type Worksheet } from './worksheet'
+import { WorksheetLibrary } from './WorksheetLibrary'
+import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
+import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, type Region, type Worksheet } from './worksheet'
 import './styles.css'
 import './student.css'
 
@@ -204,12 +206,35 @@ function SharedWorksheet({ token }: { token: string }) {
 function App() {
   const [assignment, setAssignment] = useState(readAssignmentToken)
   const [sample, setSample] = useState<Worksheet>()
-  const [custom, setCustom] = useState(loadLocalWorksheet)
+  const [entries, setEntries] = useState<LibraryEntry[]>([])
+  const [selected, setSelected] = useState<string>(() => crypto.randomUUID())
+  const [libraryReady, setLibraryReady] = useState(false)
+  const [libraryError, setLibraryError] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [mode, setMode] = useState<'sample' | 'custom' | 'teacher'>('sample')
   const [error, setError] = useState(false)
   useEffect(() => {
     if (assignment === null) void createSample().then(setSample, () => setError(true))
   }, [assignment])
+  const hasWorkspace = assignment === null
+  useEffect(() => {
+    if (!hasWorkspace) return
+    let cancelled = false
+    function open(entries: LibraryEntry[]) {
+      if (cancelled) return
+      setEntries(entries)
+      if (entries[0]) setSelected(entries[0].id)
+      setLibraryReady(true)
+    }
+    void loadLibrary().then(open, () => {
+      const legacy = loadLocalWorksheet()
+      if (!cancelled) setLibraryError(true)
+      open(legacy ? [{ id: legacy.id, worksheet: legacy, updatedAt: 0 }] : [])
+    })
+    return () => { cancelled = true }
+  }, [hasWorkspace])
+  const custom = entries.find(entry => entry.id === selected)?.worksheet ?? null
   const worksheet = mode === 'custom' ? custom : sample
 
   return <>
@@ -231,14 +256,32 @@ function App() {
       </div>
     </header>
     {assignment !== null ? <SharedWorksheet key={assignment} token={assignment} /> :
-      mode === 'teacher' ? <TeacherEditor initial={custom} sharing={cloudEnabled && clerkKey ? saved =>
-        <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
-          <TeacherSharing publishableKey={clerkKey} worksheet={saved} />
-        </Suspense> : undefined} onSave={(next, preview) => {
-      storeLocalWorksheet(next)
-      setCustom(next)
-      if (preview) setMode('custom')
-    }} /> : worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} /> :
+      mode === 'teacher' ? libraryReady ? <>
+        <WorksheetLibrary entries={entries} selected={selected} busy={saving} onSelect={id => {
+          if (id !== selected && (!dirty || window.confirm('Leave this worksheet without saving your changes?'))) setSelected(id)
+        }} />
+        {libraryError && <p className="library-message field-help" role="status">This browser could not open worksheet storage.</p>}
+        <TeacherEditor key={selected} initial={custom} onDirty={setDirty} sharing={cloudEnabled && clerkKey ? saved =>
+          <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
+            <TeacherSharing publishableKey={clerkKey} worksheet={saved} />
+          </Suspense> : undefined} onSave={async (next, preview) => {
+          if (next === custom) {
+            if (preview) setMode('custom')
+            return
+          }
+          setSaving(true)
+          try {
+            const entry = { id: selected, worksheet: next, updatedAt: Date.now() }
+            await saveLibraryEntry(entry)
+            setEntries(current => [entry, ...current.filter(item => item.id !== selected)])
+            setLibraryError(false)
+            if (preview) setMode(current => current === 'teacher' ? 'custom' : current)
+          } finally {
+            setSaving(false)
+          }
+        }} />
+      </> : <main className="loading-state" role="status">Opening your worksheets…</main> :
+      worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={mode === 'sample'} /> :
       <main className="loading-state" role="status">{error ? 'The sample worksheet could not be opened. You can upload your own in Teacher studio.' : 'Opening worksheet…'}</main>}
   </>
 }

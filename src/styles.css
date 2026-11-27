@@ -295,3 +295,20 @@ dialog::backdrop { background: #172d24a1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.worksheet-library, .library-message {
+  width: min(1200px, calc(100% - 2rem));
+  margin: 1rem auto 0;
+}
+.worksheet-library { padding: 1rem; }
+.worksheet-library input { max-width: 24rem; }
+.library-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: .65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.library-items li { min-width: 0; max-width: 100%; }
+.library-items button { text-align: left; overflow-wrap: anywhere; }
+.library-items button[aria-pressed="true"] { background: #dfebd9; border-color: #8cac85; }

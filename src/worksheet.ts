@@ -139,7 +139,3 @@ export function loadLocalWorksheet(): Worksheet | null {
     return null
   }
 }
-
-export function storeLocalWorksheet(worksheet: Worksheet) {
-  localStorage.setItem('page-by-page:worksheet', JSON.stringify(worksheet))
-}

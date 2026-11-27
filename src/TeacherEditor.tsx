@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
 import { importWorksheetPage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
 
@@ -20,9 +20,10 @@ function sameRegion(left: Region | undefined, right: Region) {
   return left?.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height
 }
 
-export function TeacherEditor({ initial, onSave, sharing }: {
+export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
   initial: Worksheet | null
-  onSave: (worksheet: Worksheet, preview: boolean) => void
+  onSave: (worksheet: Worksheet, preview: boolean) => Promise<void>
+  onDirty: (dirty: boolean) => void
   sharing?: (saved: Worksheet | null) => ReactNode
 }) {
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -33,6 +34,7 @@ export function TeacherEditor({ initial, onSave, sharing }: {
   const [draftRegion, setDraftRegion] = useState<Region>()
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
+  const [saving, setSaving] = useState(false)
   const start = useRef<{ x: number; y: number } | null>(null)
   const question = questions[selected]
   const saved = initial?.title === title.trim() && initial.image === image &&
@@ -43,6 +45,9 @@ export function TeacherEditor({ initial, onSave, sharing }: {
         sameRegion(draft.questionRegion, item.questionRegion) &&
         sameRegion(draft.answerRegion, item.answerRegion)
     }) ? initial : null
+  const dirty = !saved && Boolean(initial || title || image || questions.some(item => item.prompt))
+
+  useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
 
   function updateQuestion(changes: Partial<DraftQuestion>) {
     setQuestions(current => current.map((item, index) => index === selected ? { ...item, ...changes } : item))
@@ -78,7 +83,7 @@ export function TeacherEditor({ initial, onSave, sharing }: {
     if (mark === 'questionRegion') setMark('answerRegion')
   }
 
-  function saveWorksheet(preview: boolean) {
+  async function saveWorksheet(preview: boolean) {
     if (!image || !title.trim()) {
       setError('Add a worksheet file and a title.')
       return
@@ -92,11 +97,14 @@ export function TeacherEditor({ initial, onSave, sharing }: {
       }
       complete.push({ id: `question-${index + 1}`, prompt: item.prompt.trim(), questionRegion: item.questionRegion, answerRegion: item.answerRegion })
     }
+    setSaving(true)
     try {
-      onSave(saved ?? { id: crypto.randomUUID(), title: title.trim(), image, questions: complete }, preview)
+      await onSave(saved ?? { id: crypto.randomUUID(), title: title.trim(), image, questions: complete }, preview)
       setError('')
     } catch {
       setError('This device could not save the worksheet. Clear some browser storage and try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -186,8 +194,8 @@ export function TeacherEditor({ initial, onSave, sharing }: {
       </div>}
       {error && <p className="error-message" role="alert">{error}</p>}
       <div className="editor-save-actions">
-        <button className="primary" disabled={importing || !!saved} onClick={() => saveWorksheet(false)}>Save worksheet</button>
-        <button className="secondary" disabled={importing} onClick={() => saveWorksheet(true)}>
+        <button className="primary" disabled={importing || saving || !!saved} onClick={() => void saveWorksheet(false)}>Save worksheet</button>
+        <button className="secondary" disabled={importing || saving} onClick={() => void saveWorksheet(true)}>
           {saved ? 'Preview as student' : 'Save and preview'}
         </button>
       </div>
