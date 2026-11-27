@@ -1,5 +1,7 @@
-const MAX_BODY_BYTES = 3_500_000
+const MAX_BODY_BYTES = 11_250_000
 const MAX_IMAGE_BYTES = 2_500_000
+const MAX_PAGE_BYTES = 8_000_000
+const MAX_EXTRA_PAGES = 11
 export const linkPattern = /^[a-f0-9]{64}$/
 export const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 
@@ -75,10 +77,36 @@ function jpegDimensions(bytes: Uint8Array): { width: number; height: number } | 
   }
 }
 
+function parseImage(source: unknown) {
+  if (typeof source !== 'string' || !source.startsWith('data:image/jpeg;base64,')) {
+    throw new RequestError(400, 'Choose JPEG images for the worksheet pages.')
+  }
+  const encoded = source.slice('data:image/jpeg;base64,'.length)
+  if (encoded.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) {
+    throw new RequestError(400, 'A worksheet page is too large.')
+  }
+  let image: Uint8Array
+  try {
+    image = Uint8Array.from(atob(encoded), char => char.charCodeAt(0))
+  } catch {
+    throw new RequestError(400, 'A worksheet page image is invalid.')
+  }
+  const dimensions = jpegDimensions(image)
+  if (image.length > MAX_IMAGE_BYTES || !dimensions || dimensions.width < 1 || dimensions.height < 1 ||
+    dimensions.width > 1800 || dimensions.height > 1800) {
+    throw new RequestError(400, 'A worksheet page image is invalid or too large.')
+  }
+  return image
+}
+
 export function parseWorksheet(value: unknown) {
   if (!isRecord(value) || typeof value.title !== 'string' || !value.title.trim() || value.title.trim().length > 80 ||
     !Array.isArray(value.questions) || value.questions.length < 1 || value.questions.length > 15) {
     throw new RequestError(400, 'Provide a title and one to fifteen worksheet questions.')
+  }
+  const extras = value.extraPages ?? []
+  if (!Array.isArray(extras) || extras.length > MAX_EXTRA_PAGES) {
+    throw new RequestError(400, 'A shared worksheet can have up to 12 pages.')
   }
   const ids = new Set<string>()
   const questions = value.questions.map(question => {
@@ -86,30 +114,25 @@ export function parseWorksheet(value: unknown) {
       ids.has(question.id) || typeof question.prompt !== 'string' || !question.prompt.trim() || question.prompt.length > 400) {
       throw new RequestError(400, 'Every question needs a unique ID and question text.')
     }
+    const page = question.page ?? 0
+    if (typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > extras.length) {
+      throw new RequestError(400, 'Every question must be on an existing worksheet page.')
+    }
     ids.add(question.id)
     return {
       id: question.id,
       prompt: question.prompt.trim(),
+      ...(page > 0 ? { page } : {}),
       questionRegion: parseRegion(question.questionRegion),
       answerRegion: parseRegion(question.answerRegion),
     }
   })
 
-  if (typeof value.image !== 'string' || !value.image.startsWith('data:image/jpeg;base64,')) {
-    throw new RequestError(400, 'Choose a JPEG worksheet image.')
+  const pages = [value.image, ...extras].map(parseImage)
+  if (pages.reduce((total, page) => total + page.length, 0) > MAX_PAGE_BYTES) {
+    throw new RequestError(413, 'The worksheet images are too large to share together.')
   }
-  let image: Uint8Array
-  try {
-    image = Uint8Array.from(atob(value.image.slice('data:image/jpeg;base64,'.length)), char => char.charCodeAt(0))
-  } catch {
-    throw new RequestError(400, 'The worksheet image is invalid.')
-  }
-  const dimensions = jpegDimensions(image)
-  if (image.length > MAX_IMAGE_BYTES || !dimensions || dimensions.width < 1 || dimensions.height < 1 ||
-    dimensions.width > 1800 || dimensions.height > 1800) {
-    throw new RequestError(400, 'The worksheet image is invalid or too large.')
-  }
-  return { title: value.title.trim(), questions, image }
+  return { title: value.title.trim(), questions, pages }
 }
 
 export function hex(bytes: Uint8Array) {

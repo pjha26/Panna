@@ -30,7 +30,7 @@ async function request<T>(body: object, token?: string, signal?: AbortSignal): P
 }
 
 export function publishWorksheet(worksheet: Worksheet, teacherToken: string) {
-  return request<PublishedAssignment>({ action: 'publish', worksheet }, teacherToken)
+  return request<PublishedAssignment>({ action: worksheet.extraPages?.length ? 'publish-pages' : 'publish', worksheet }, teacherToken)
 }
 
 export function listAssignments(teacherToken: string) {
@@ -52,20 +52,26 @@ export function assignmentUrl(token: string): string {
   return url.href
 }
 
-export async function openAssignment(token: string, signal: AbortSignal): Promise<Worksheet> {
-  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('This worksheet link is incomplete or invalid.')
-  const worksheet = await request<Worksheet>({ action: 'resolve', token }, undefined, signal)
-  const response = await fetch(worksheet.image, { signal, referrerPolicy: 'no-referrer', cache: 'no-store' })
+async function downloadPage(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal, referrerPolicy: 'no-referrer', cache: 'no-store' })
   if (!response.ok) throw new Error('The worksheet image could not be loaded. Try opening the link again.')
   const page = await response.blob()
   if (page.type !== 'image/jpeg' || page.size > 2_500_000) {
     throw new Error('The worksheet image could not be opened.')
   }
-  const image = await new Promise<string>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
     reader.onerror = () => reject(new Error('The worksheet image could not be opened.'))
     reader.readAsDataURL(page)
   })
-  return { ...worksheet, image }
+}
+
+export async function openAssignment(token: string, signal: AbortSignal): Promise<Worksheet> {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('This worksheet link is incomplete or invalid.')
+  const worksheet = await request<Worksheet>({ action: 'resolve', token }, undefined, signal)
+  const [image, ...extraPages] = await Promise.all(
+    [worksheet.image, ...(worksheet.extraPages ?? [])].map(url => downloadPage(url, signal)),
+  )
+  return { ...worksheet, image, extraPages: extraPages.length ? extraPages : undefined }
 }

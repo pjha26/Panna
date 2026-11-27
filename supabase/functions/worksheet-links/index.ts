@@ -40,19 +40,28 @@ async function teacherId(request: Request, origin: string) {
 async function publish(db: Database, ownerId: string, value: unknown) {
   const worksheet = parseWorksheet(value)
   const versionId = crypto.randomUUID()
-  const pagePath = `${ownerId}/${versionId}.jpg`
+  const pagePaths = worksheet.pages.map((_, index) => `${ownerId}/${versionId}-${index + 1}.jpg`)
   const token = hex(crypto.getRandomValues(new Uint8Array(32)))
   const tokenHash = await hashLink(token)
-  const { error: imageError } = await db.storage.from(bucket).upload(pagePath, worksheet.image, {
-    contentType: 'image/jpeg', cacheControl: '60', upsert: false,
-  })
-  if (imageError) throw new Error('Image upload failed')
+  const storage = db.storage.from(bucket)
+  try {
+    for (const [index, page] of worksheet.pages.entries()) {
+      const { error } = await storage.upload(pagePaths[index], page, {
+        contentType: 'image/jpeg', cacheControl: '60', upsert: false,
+      })
+      if (error) throw new Error('Image upload failed')
+    }
+  } catch (error) {
+    await storage.remove(pagePaths).catch(() => undefined)
+    throw error
+  }
 
-  const { data, error, status } = await db.rpc('publish_worksheet', {
+  const { data, error, status } = await db.rpc('publish_worksheet_with_pages', {
     p_owner_id: ownerId,
     p_version_id: versionId,
     p_title: worksheet.title,
-    p_page_path: pagePath,
+    p_page_path: pagePaths[0],
+    p_extra_page_paths: pagePaths.slice(1),
     p_questions: worksheet.questions,
     p_token_hash: tokenHash,
   }).single<{ link_id: string; expires_at: string }>()
@@ -61,7 +70,7 @@ async function publish(db: Database, ownerId: string, value: unknown) {
     // A known SQL rejection rolls back the transaction. Retain the object
     // if the database outcome is uncertain so a committed link can still open.
     if (status >= 400 && status < 500 && /^[0-9A-Z]{5}$/.test(error.code)) {
-      await db.storage.from(bucket).remove([pagePath])
+      await storage.remove(pagePaths)
     }
     throw new Error('Publication failed')
   }
@@ -74,22 +83,26 @@ async function resolve(db: Database, token: unknown) {
     throw new RequestError(400, 'This worksheet link is incomplete or invalid.')
   }
   const { data, error } = await db.from('share_links')
-    .select('expires_at, worksheet_versions!inner(id,title,page_path,questions)')
+    .select('expires_at, worksheet_versions!inner(id,title,page_path,extra_page_paths,questions)')
     .eq('token_hash', await hashLink(token))
     .is('revoked_at', null)
     .gt('expires_at', new Date().toISOString())
     .maybeSingle<{
       expires_at: string
-      worksheet_versions: { id: string; title: string; page_path: string; questions: unknown }
+      worksheet_versions: { id: string; title: string; page_path: string; extra_page_paths: string[]; questions: unknown }
     }>()
   if (error) throw new Error('Assignment lookup failed')
   if (!data) throw new RequestError(404, 'This worksheet link has expired or was revoked.')
   const page = data.worksheet_versions
   const secondsLeft = Math.floor((Date.parse(data.expires_at) - Date.now()) / 1000)
   if (secondsLeft < 1) throw new RequestError(404, 'This worksheet link has expired.')
-  const signed = await db.storage.from(bucket).createSignedUrl(page.page_path, Math.min(secondsLeft, 120))
-  if (signed.error) throw new Error('Worksheet image URL could not be created')
-  return { id: page.id, title: page.title, questions: page.questions, image: signed.data.signedUrl }
+  const paths = [page.page_path, ...(page.extra_page_paths ?? [])]
+  const signed = await Promise.all(paths.map(path => db.storage.from(bucket).createSignedUrl(path, Math.min(secondsLeft, 120))))
+  const urls = signed.map(result => {
+    if (result.error || !result.data) throw new Error('Worksheet image URL could not be created')
+    return result.data.signedUrl
+  })
+  return { id: page.id, title: page.title, questions: page.questions, image: urls[0], extraPages: urls.length > 1 ? urls.slice(1) : undefined }
 }
 
 async function list(db: Database, ownerId: string) {
@@ -131,12 +144,12 @@ Deno.serve(async request => {
     const ownerId = request.headers.has('authorization') ? await teacherId(request, origin) : null
     const body = await readBody(request, ownerId !== null)
     if (body.action === 'resolve') return json(await resolve(database(), body.token))
-    if (body.action !== 'publish' && body.action !== 'list' && body.action !== 'revoke') {
+    if (body.action !== 'publish' && body.action !== 'publish-pages' && body.action !== 'list' && body.action !== 'revoke') {
       return json({ error: 'This assignment action is unavailable.' }, 400)
     }
     if (!ownerId) throw new RequestError(401, 'Sign in as a teacher to manage assignments.')
     const db = database()
-    if (body.action === 'publish') return json(await publish(db, ownerId, body.worksheet), 201)
+    if (body.action === 'publish' || body.action === 'publish-pages') return json(await publish(db, ownerId, body.worksheet), 201)
     if (body.action === 'list') return json(await list(db, ownerId))
     return json(await revoke(db, ownerId, body.id))
   } catch (error) {
