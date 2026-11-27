@@ -1,18 +1,33 @@
 export type Point = [number, number]
 export type Brush = 'pen' | 'highlight'
-export type Stroke = { page: number; brush: Brush; points: Point[] }
-export type TextMark = { page: number; at: Point; text: string; color: keyof typeof textColors; size: keyof typeof textSizes }
+export type Stroke = { page: number; brush: Brush; points: Point[]; color?: keyof typeof inkColors; width?: keyof typeof inkWidths }
+export type TextMark = { page: number; at: Point; text: string; color: keyof typeof textColors; size: keyof typeof textSizes; font?: keyof typeof textFonts }
 export type Mark = Stroke | TextMark
 
 export const textColors = { Ink: '#26392e', Blue: '#29509a', Purple: '#633884' }
 export const textSizes = { Small: .018, Medium: .024, Large: .033 }
+export const textFonts = {
+  Serif: 'Georgia, "Noto Sans Devanagari", serif',
+  Monospace: 'Consolas, "Noto Sans Devanagari", monospace',
+}
+export const inkColors = { Blue: '#29509a', Purple: '#633884', Orange: '#da7136' }
+export const inkWidths = { Fine: .65, Wide: 1.75 }
 
 export const MAX_STROKES = 120
 export const MAX_POINTS = 500
-export const brushes = {
+const brushes = {
   pen: { color: '#24553f', size: 0.004, opacity: 1 },
   highlight: { color: '#f4c83b', size: 0.024, opacity: 0.46 },
 } satisfies Record<Brush, { color: string; size: number; opacity: number }>
+
+export function strokeStyle(stroke: Stroke) {
+  const style = brushes[stroke.brush]
+  return {
+    color: stroke.color ? inkColors[stroke.color] : style.color,
+    size: style.size * (stroke.width ? inkWidths[stroke.width] : 1),
+    opacity: style.opacity,
+  }
+}
 
 function isPoint(point: unknown): point is Point {
   return Array.isArray(point) && point.length === 2 &&
@@ -25,9 +40,12 @@ export function loadMarkup(id: string): Mark[] {
     return Array.isArray(value) ? value.slice(0, MAX_STROKES).filter((mark): mark is Mark => {
       if (!mark || !Number.isInteger(mark.page) || mark.page < 0) return false
       if ('brush' in mark) return (mark.brush === 'pen' || mark.brush === 'highlight') &&
-        Array.isArray(mark.points) && mark.points.length > 0 && mark.points.length <= MAX_POINTS && mark.points.every(isPoint)
+        Array.isArray(mark.points) && mark.points.length > 0 && mark.points.length <= MAX_POINTS && mark.points.every(isPoint) &&
+        (mark.color === undefined || Object.hasOwn(inkColors, mark.color)) &&
+        (mark.width === undefined || Object.hasOwn(inkWidths, mark.width))
       return isPoint(mark.at) && typeof mark.text === 'string' && mark.text.trim().length > 0 && mark.text.length <= 120 &&
-        Object.hasOwn(textColors, mark.color) && Object.hasOwn(textSizes, mark.size)
+        Object.hasOwn(textColors, mark.color) && Object.hasOwn(textSizes, mark.size) &&
+        (mark.font === undefined || Object.hasOwn(textFonts, mark.font))
     }) : []
   } catch {
     return []
@@ -46,7 +64,7 @@ export function layoutTextMark(mark: TextMark, context: CanvasRenderingContext2D
   const fontSize = Math.min(width, height) * textSizes[mark.size]
   const lineHeight = fontSize * 1.4
   const available = width * .35
-  const font = `${fontSize}px ${textFont}`
+  const font = `${fontSize}px ${mark.font ? textFonts[mark.font] : textFont}`
   context.font = font
   const lines: string[] = []
   let line = ''
@@ -85,7 +103,7 @@ export function paintMarkup(context: CanvasRenderingContext2D, marks: Mark[], pa
       lines.forEach((value, row) => context.fillText(value, x, y + row * lineHeight, available))
       continue
     }
-    const style = brushes[stroke.brush]
+    const style = strokeStyle(stroke)
     context.lineWidth = Math.min(width, height) * style.size
     context.strokeStyle = style.color
     context.fillStyle = style.color

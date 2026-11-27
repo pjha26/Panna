@@ -52,6 +52,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
   const [aspect, setAspect] = useState<{ image: string; ratio: number }>()
   const [openPage, setOpenPage] = useState(0)
   const [worksheetOpen, setWorksheetOpen] = useState(false)
+  const [pageFocused, setPageFocused] = useState(false)
   const [downloadPage, setDownloadPage] = useState(0)
   const [tone, setTone] = useState(loadTone)
   const [zoom, setZoom] = useState('fit')
@@ -283,7 +284,7 @@ function StudentView({ worksheet, sample, openTools }: { worksheet: Worksheet; s
       </details>
       {worksheetOpen && <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
         page={openPage} highlight={openPage === questionPage ? question?.questionRegion : undefined}
-        tone={tone} zoom={zoom}
+        tone={tone} zoom={zoom} focused={pageFocused} onFocus={setPageFocused}
         marks={marks} canUndo={past.length > 0} canRedo={future.length > 0} saved={marksSaved}
         onChange={reviseMarks} onUndo={() => {
           const last = past.at(-1)

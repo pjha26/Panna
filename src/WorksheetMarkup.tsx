@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Highlighter, Hand, Pencil, Redo2, ScanText, Type, Undo2 } from 'lucide-react'
-import { brushes, layoutTextMark, MAX_POINTS, MAX_STROKES, textColors, textSizes, type Brush, type Mark, type Point, type Stroke, type TextMark } from './markup'
+import { Highlighter, Hand, Lock, Pencil, Redo2, ScanText, Type, Undo2, Unlock } from 'lucide-react'
+import { inkColors, inkWidths, layoutTextMark, MAX_POINTS, MAX_STROKES, strokeStyle, textColors, textFonts, textSizes, type Brush, type Mark, type Point, type Stroke, type TextMark } from './markup'
 import { QuestionOcr } from './QuestionOcr'
 import { regionStyle, type Region } from './worksheet'
 
@@ -11,13 +11,15 @@ function selectionBetween([x, y]: Point, [endX, endY]: Point): Region {
   return { x: Math.min(x, endX), y: Math.min(y, endY), width: Math.abs(endX - x), height: Math.abs(endY - y) }
 }
 
-export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, marks, onChange, onUndo, onRedo, canUndo, canRedo, saved }: {
+export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, focused, onFocus, marks, onChange, onUndo, onRedo, canUndo, canRedo, saved }: {
   image: string
   title: string
   page: number
   highlight?: Region
   tone: string
   zoom: string
+  focused: boolean
+  onFocus: (focused: boolean) => void
   marks: Mark[]
   onChange: (marks: Mark[]) => void
   onUndo: () => void
@@ -27,6 +29,8 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
   saved: boolean
 }) {
   const [brush, setBrush] = useState<Brush>()
+  const [inkColor, setInkColor] = useState<Stroke['color']>()
+  const [inkWidth, setInkWidth] = useState<Stroke['width']>()
   const [textDraft, setTextDraft] = useState<TextDraft>()
   const [readMode, setReadMode] = useState(false)
   const [readArea, setReadArea] = useState<Region>()
@@ -57,6 +61,10 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
   }, [])
 
   function chooseBrush(next?: Brush) {
+    selectionStart.current = null
+    points.current = null
+    setSelection(undefined)
+    setCurrent(undefined)
     setTextDraft(undefined)
     setReadMode(false)
     setBrush(next)
@@ -87,6 +95,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
 
   return <>
     <div className="worksheet-markup-tools" role="group" aria-label="Worksheet markup">
+      {!focused && <>
       <button className="secondary small" type="button" aria-pressed={!brush && !textDraft && !readMode} onClick={() => chooseBrush()}><Hand size={15} aria-hidden="true" /> Browse</button>
       <button className="secondary small" type="button" aria-pressed={brush === 'pen'} onClick={() => chooseBrush('pen')}><Pencil size={15} aria-hidden="true" /> Pen</button>
       <button className="secondary small" type="button" aria-pressed={brush === 'highlight'} onClick={() => chooseBrush('highlight')}><Highlighter size={15} aria-hidden="true" /> Highlight</button>
@@ -101,7 +110,26 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
       }}><ScanText size={15} aria-hidden="true" /> Read an area</button>
       <button className="secondary small" type="button" disabled={!canUndo} onClick={() => { setTextDraft(undefined); onUndo() }}><Undo2 size={15} aria-hidden="true" /> Undo mark</button>
       <button className="secondary small" type="button" disabled={!canRedo} onClick={() => { setTextDraft(undefined); onRedo() }}><Redo2 size={15} aria-hidden="true" /> Redo mark</button>
+      </>}
+      <button className="secondary small" type="button" aria-pressed={focused} onClick={() => {
+        chooseBrush()
+        onFocus(!focused)
+      }}>{focused ? <Unlock size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />}
+        {focused ? 'Show worksheet tools' : 'Focus mode'}
+      </button>
     </div>
+    {brush && <div className="text-mark-editor text-mark-actions">
+      <label className="field-label">Line color
+        <select value={inkColor ?? ''} onChange={event => setInkColor((event.target.value || undefined) as Stroke['color'])}>
+          <option value="">Default</option>{Object.keys(inkColors).map(color => <option key={color}>{color}</option>)}
+        </select>
+      </label>
+      <label className="field-label">Line width
+        <select value={inkWidth ?? ''} onChange={event => setInkWidth((event.target.value || undefined) as Stroke['width'])}>
+          <option value="">Regular</option>{Object.keys(inkWidths).map(width => <option key={width}>{width}</option>)}
+        </select>
+      </label>
+    </div>}
     {warning && <p className="markup-warning field-help" role="status">{warning}</p>}
     {readMode && <div className="text-mark-editor">
       <p className="field-help">Drag a box around the printed text you want to hear.</p>
@@ -121,6 +149,10 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
           <label className="field-label">Text size<select value={textDraft.size}
             onChange={event => setTextDraft({ ...textDraft, size: event.currentTarget.value as TextMark['size'] })}>
             {Object.keys(textSizes).map(size => <option key={size}>{size}</option>)}
+          </select></label>
+          <label className="field-label">Text font<select value={textDraft.font ?? ''}
+            onChange={event => setTextDraft({ ...textDraft, font: (event.target.value || undefined) as TextMark['font'] })}>
+            <option value="">Default</option>{Object.keys(textFonts).map(font => <option key={font}>{font}</option>)}
           </select></label>
           <button className="primary small" type="button" disabled={!textDraft.text.trim()} onClick={() => {
             const { at, index, ...style } = textDraft
@@ -163,7 +195,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
           }
           if (!brush || !canDraw || !event.isPrimary || event.button !== 0) return
           event.currentTarget.setPointerCapture(event.pointerId)
-          const stroke = { page, brush, points: [point(event)] }
+          const stroke = { page, brush, points: [point(event)], color: inkColor, width: inkWidth }
           points.current = { pointer: event.pointerId, stroke }
           setCurrent(stroke)
         }}
@@ -202,7 +234,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
               {lines.map((line, row) => <tspan key={row} x={x} y={y + row * lineHeight}>{line}</tspan>)}
             </text>
           }
-          const style = brushes[stroke.brush]
+          const style = strokeStyle(stroke)
           const lineWidth = Math.min(...size) * style.size
           const [x, y] = stroke.points[0]
           return stroke.points.length === 1
@@ -214,7 +246,7 @@ export function WorksheetMarkup({ image, title, page, highlight, tone, zoom, mar
       </svg>}
     </div>
     </div>
-    {textNotes.length > 0 && <details className="text-mark-editor">
+    {!focused && textNotes.length > 0 && <details className="text-mark-editor">
       <summary>Edit text on this page</summary>
       <div className="text-mark-actions">
         {textNotes.map(({ mark, index }) => <button key={index} className="secondary small" type="button" onClick={() => {
