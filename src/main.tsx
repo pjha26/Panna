@@ -10,7 +10,7 @@ import { ReadAloud } from './ReadAloud'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
 import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
-import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, type Region, type Worksheet } from './worksheet'
+import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, worksheetPages, type Region, type Worksheet } from './worksheet'
 import './styles.css'
 import './student.css'
 
@@ -23,9 +23,9 @@ const sampleHints = [
   'Think of someone at your school. What might the garden help them do or learn?',
 ]
 
-function WorksheetImage({ worksheet, highlight }: { worksheet: Worksheet; highlight?: Region }) {
+function WorksheetImage({ image, title, highlight }: { image: string; title: string; highlight?: Region }) {
   return <div className="paper">
-    <img src={worksheet.image} alt={`Original worksheet: ${worksheet.title}`} />
+    <img src={image} alt={title} />
     {highlight && <span className="paper-highlight" style={regionStyle(highlight)} />}
   </div>
 }
@@ -38,7 +38,8 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(true)
-  const [aspect, setAspect] = useState<number>()
+  const [aspect, setAspect] = useState<{ image: string; ratio: number }>()
+  const [openPage, setOpenPage] = useState(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const clearDialog = useRef<HTMLDialogElement>(null)
   const answerField = useRef<HTMLTextAreaElement>(null)
@@ -46,6 +47,10 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   const userNavigated = useRef(false)
   const count = worksheet.questions.length
   const question = worksheet.questions[index]
+  const pages = worksheetPages(worksheet)
+  const questionPage = question?.page ?? 0
+  const questionImage = pages[questionPage]
+  const questionAspect = aspect?.image === questionImage ? aspect.ratio : 0.77
   const completed = worksheet.questions.filter(item => answers[item.id]?.trim()).length
   const canShare = Boolean(file && navigator.canShare?.({ files: [file] }))
 
@@ -63,6 +68,11 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     setIndex(next)
     setError('')
     setStatus('')
+  }
+
+  function showWorksheet() {
+    setOpenPage(questionPage)
+    dialog.current?.showModal()
   }
 
   async function makePdf() {
@@ -96,7 +106,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <h1 id="worksheet-heading">{worksheet.title}</h1>
         <p>{sample ? 'Look for a clue, test an idea, and explain what you think.' : 'Take it one question at a time and explain your thinking.'}</p>
       </div>
-      <button className="secondary worksheet-open" onClick={() => dialog.current?.showModal()}><Expand size={17} aria-hidden="true" /> Full worksheet</button>
+      <button className="secondary worksheet-open" onClick={showWorksheet}><Expand size={17} aria-hidden="true" /> Full worksheet</button>
     </section>
     <section className="progress-pane" aria-label="Worksheet progress">
       <nav className="question-list" aria-label="Jump to question">
@@ -116,10 +126,12 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     <section className="task">
       {question ? <div className="question-card pane">
         <div className="question-copy" key={question.id}>
-          <div className="question-meta"><Pencil size={16} aria-hidden="true" /> Question {index + 1} of {count}</div>
+          <div className="question-meta"><Pencil size={16} aria-hidden="true" /> Question {index + 1} of {count}{pages.length > 1 && ` · Page ${questionPage + 1}`}</div>
           <h2 ref={heading} tabIndex={-1} lang={sample && index === 3 ? 'hi' : undefined}>{question.prompt}</h2>
-          {!sample && crop && <div className="question-crop" style={{ aspectRatio: (aspect ?? 0.77) * crop.width / crop.height }}>
-            <img src={worksheet.image} alt="" onLoad={event => setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)} style={{
+          {!sample && crop && <div className="question-crop" style={{ aspectRatio: questionAspect * crop.width / crop.height }}>
+            <img src={questionImage} alt="" onLoad={event => setAspect({
+              image: questionImage, ratio: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight,
+            })} style={{
               width: `${100 / crop.width}%`, left: `${-crop.x / crop.width * 100}%`, top: `${-crop.y / crop.height * 100}%`,
             }} />
           </div>}
@@ -163,13 +175,19 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     </section>
     {question ? sample ? <GardenLab onReturn={() => answerField.current?.focus()} /> : <ThinkingTools /> : <aside className="review-original">
       <h2>Original worksheet</h2>
-      <button className="preview-button" aria-label="Open full worksheet" onClick={() => dialog.current?.showModal()}>
-        <WorksheetImage worksheet={worksheet} />
+      <button className="preview-button" aria-label="Open full worksheet" onClick={showWorksheet}>
+        <WorksheetImage image={pages[0]} title={worksheet.title} />
       </button>
     </aside>}
     <dialog ref={dialog} className="preview-dialog" aria-labelledby="preview-dialog-title">
       <div className="dialog-heading"><h2 id="preview-dialog-title">Original worksheet</h2><button className="icon-button" aria-label="Close worksheet" onClick={() => dialog.current?.close()}><X size={21} /></button></div>
-      <WorksheetImage worksheet={worksheet} highlight={question?.questionRegion} />
+      {pages.length > 1 && <nav className="worksheet-page-nav" aria-label="Worksheet pages">
+        <button className="secondary small" disabled={openPage === 0} onClick={() => setOpenPage(openPage - 1)}>Previous page</button>
+        <span role="status">Page {openPage + 1} of {pages.length}</span>
+        <button className="secondary small" disabled={openPage === pages.length - 1} onClick={() => setOpenPage(openPage + 1)}>Next page</button>
+      </nav>}
+      <WorksheetImage image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
+        highlight={openPage === questionPage ? question?.questionRegion : undefined} />
     </dialog>
     <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
       <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers for this worksheet will be removed from this device.</p>

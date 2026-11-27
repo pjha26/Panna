@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
-import { importWorksheetPage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
+import { importWorksheetPages, MAX_WORKSHEET_PAGES, regionStyle, worksheetPages, type Question, type Region, type Worksheet } from './worksheet'
 
 type Mark = 'questionRegion' | 'answerRegion'
-type DraftQuestion = { prompt: string; questionRegion?: Region; answerRegion?: Region }
-const emptyQuestion = (): DraftQuestion => ({ prompt: '' })
+type DraftQuestion = { prompt: string; page?: number; questionRegion?: Region; answerRegion?: Region }
+const emptyQuestion = (page = 0): DraftQuestion => ({ prompt: '', page })
 
 function regionBetween(start: { x: number; y: number }, end: { x: number; y: number }): Region {
   return { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(start.x - end.x), height: Math.abs(start.y - end.y) }
@@ -27,7 +27,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
   sharing?: (saved: Worksheet | null) => ReactNode
 }) {
   const [title, setTitle] = useState(initial?.title ?? '')
-  const [image, setImage] = useState(initial?.image ?? '')
+  const [pages, setPages] = useState(() => initial ? worksheetPages(initial) : [])
   const [questions, setQuestions] = useState<DraftQuestion[]>(initial?.questions ?? [emptyQuestion()])
   const [selected, setSelected] = useState(0)
   const [mark, setMark] = useState<Mark>('questionRegion')
@@ -37,11 +37,16 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
   const [saving, setSaving] = useState(false)
   const start = useRef<{ x: number; y: number } | null>(null)
   const question = questions[selected]
-  const saved = initial?.title === title.trim() && initial.image === image &&
+  const page = question.page ?? 0
+  const image = pages[page]
+  const savedPages = initial ? worksheetPages(initial) : []
+  const saved = initial?.title === title.trim() &&
+    savedPages.length === pages.length && savedPages.every((source, index) => source === pages[index]) &&
     initial.questions.length === questions.length &&
     initial.questions.every((item, index) => {
       const draft = questions[index]
       return item.prompt === draft.prompt.trim() &&
+        (item.page ?? 0) === (draft.page ?? 0) &&
         sameRegion(draft.questionRegion, item.questionRegion) &&
         sameRegion(draft.answerRegion, item.answerRegion)
     }) ? initial : null
@@ -57,10 +62,10 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
     setError('')
     setImporting(true)
     try {
-      const nextImage = await importWorksheetPage(file)
-      setImage(nextImage)
+      const nextPages = await importWorksheetPages(file)
+      setPages(nextPages)
       setTitle(current => current || file.name.replace(/\.[^.]+$/, '').slice(0, 80))
-      setQuestions(current => current.map(({ prompt }) => ({ prompt })))
+      setQuestions(current => current.map(({ prompt, page }) => ({ prompt, page: Math.min(page ?? 0, nextPages.length - 1) })))
       setMark('questionRegion')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The worksheet could not be imported.')
@@ -84,7 +89,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
   }
 
   async function saveWorksheet(preview: boolean) {
-    if (!image || !title.trim()) {
+    if (!pages.length || !title.trim()) {
       setError('Add a worksheet file and a title.')
       return
     }
@@ -95,11 +100,13 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
         setError(`Add the text and mark both areas for question ${index + 1}.`)
         return
       }
-      complete.push({ id: `question-${index + 1}`, prompt: item.prompt.trim(), questionRegion: item.questionRegion, answerRegion: item.answerRegion })
+      complete.push({ id: `question-${index + 1}`, prompt: item.prompt.trim(), page: item.page || undefined,
+        questionRegion: item.questionRegion, answerRegion: item.answerRegion })
     }
     setSaving(true)
     try {
-      await onSave(saved ?? { id: crypto.randomUUID(), title: title.trim(), image, questions: complete }, preview)
+      await onSave(saved ?? { id: crypto.randomUUID(), title: title.trim(), image: pages[0],
+        extraPages: pages.length > 1 ? pages.slice(1) : undefined, questions: complete }, preview)
       setError('')
     } catch {
       setError('This device could not save the worksheet. Clear some browser storage and try again.')
@@ -137,7 +144,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
   return <main className="editor-layout">
     <section className="editor-controls pane">
       <h1>Prepare a worksheet</h1>
-      <p className="muted">Add a page and mark where each question and answer belong.</p>
+      <p className="muted">Upload a worksheet and mark where each question and answer belong.</p>
       <label className="field-label" htmlFor="worksheet-title">Worksheet title</label>
       <input id="worksheet-title" value={title} onChange={event => setTitle(event.target.value)} maxLength={80} placeholder="e.g. The School Garden" />
       <label className="upload-control">
@@ -150,7 +157,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       </label>
       <div className="section-rule" />
       <div className="editor-heading"><h2>Questions</h2><button className="secondary small" disabled={questions.length >= 15} onClick={() => {
-        setQuestions(current => [...current, emptyQuestion()])
+        setQuestions(current => [...current, emptyQuestion(page)])
         setSelected(questions.length)
         setMark('questionRegion')
         setError('')
@@ -164,6 +171,19 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       <label className="field-label" htmlFor="prompt">Question {selected + 1} text</label>
       <textarea id="prompt" value={question.prompt} onChange={event => updateQuestion({ prompt: event.target.value })} rows={3} maxLength={400}
         placeholder="Type the question as it appears on the page." />
+      {pages.length > 1 && <>
+        <label className="field-label" htmlFor="question-page">Question page</label>
+        <select id="question-page" value={page} onChange={event => {
+          const next = Number(event.currentTarget.value)
+          if ((question.questionRegion || question.answerRegion) &&
+            !window.confirm('Move this question to another page and mark its areas again?')) return
+          updateQuestion({ page: next, questionRegion: undefined, answerRegion: undefined })
+          setMark('questionRegion')
+          setError('')
+        }}>
+          {pages.map((_, index) => <option key={index} value={index}>Page {index + 1} of {pages.length}</option>)}
+        </select>
+      </>}
       <div className="mark-options" role="group" aria-label="Area to mark">
         <button className={mark === 'questionRegion' ? 'tag active' : 'tag'} aria-pressed={mark === 'questionRegion'} onClick={() => setMark('questionRegion')}>Question area {question.questionRegion && <Check size={13} />}</button>
         <button className={mark === 'answerRegion' ? 'tag active' : 'tag'} aria-pressed={mark === 'answerRegion'} onClick={() => setMark('answerRegion')}>Answer area {question.answerRegion && <Check size={13} />}</button>
@@ -205,7 +225,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
       {sharing?.(saved)}
     </section>
     <section className="editor-page pane" aria-label="Worksheet page">
-      <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>Worksheet page</h2></div>
+      <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>{pages.length > 1 ? `Page ${page + 1} of ${pages.length}` : 'Worksheet page'}</h2></div>
       {image ? <div className="marking-page" onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -216,7 +236,7 @@ export function TeacherEditor({ initial, onSave, onDirty, sharing }: {
         {question.questionRegion && <span className="mark region-question" style={regionStyle(question.questionRegion)} />}
         {question.answerRegion && <span className="mark region-answer" style={regionStyle(question.answerRegion)} />}
         {draftRegion && <span className={`mark region-${mark === 'questionRegion' ? 'question' : 'answer'} drawing`} style={regionStyle(draftRegion)} />}
-      </div> : <div className="empty-page"><FileImage size={34} aria-hidden="true" /><p>Upload a worksheet to mark its questions.</p><span>JPG, PNG or single-page PDF up to 8 MB</span></div>}
+      </div> : <div className="empty-page"><FileImage size={34} aria-hidden="true" /><p>Upload a worksheet to mark its questions.</p><span>JPG, PNG or PDF up to 8 MB and {MAX_WORKSHEET_PAGES} pages</span></div>}
     </section>
   </main>
 }

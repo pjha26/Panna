@@ -25,7 +25,7 @@ h2 { font-size: 1.2rem; font-weight: 650; }
 button, input, textarea { font: inherit; }
 button, summary { cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
-:where(button, input, textarea, summary, a):focus-visible {
+:where(button, input, textarea, select, summary, a):focus-visible {
   outline: 3px solid #578445;
   outline-offset: 3px;
 }
@@ -312,3 +312,23 @@ dialog::backdrop { background: #172d24a1; }
 .library-items li { min-width: 0; max-width: 100%; }
 .library-items button { text-align: left; overflow-wrap: anywhere; }
 .library-items button[aria-pressed="true"] { background: #dfebd9; border-color: #8cac85; }
+
+#question-page {
+  width: 100%;
+  min-height: 44px;
+  padding: .65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fffefa;
+  color: inherit;
+  font: inherit;
+}
+.worksheet-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .75rem;
+  font-size: .8rem;
+}

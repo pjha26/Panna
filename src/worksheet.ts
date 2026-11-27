@@ -8,6 +8,7 @@ export interface Region {
 export interface Question {
   id: string
   prompt: string
+  page?: number
   questionRegion: Region
   answerRegion: Region
 }
@@ -16,11 +17,13 @@ export interface Worksheet {
   id: string
   title: string
   image: string
+  extraPages?: string[]
   questions: Question[]
 }
 
 export type Answers = Record<string, string>
 export const MAX_WORKSHEET_SIDE = 1800
+export const MAX_WORKSHEET_PAGES = 12
 const MAX_WORKSHEET_UPLOAD = 8 * 1024 * 1024
 
 export function regionStyle(region: Region) {
@@ -41,16 +44,20 @@ export function loadImage(source: string): Promise<HTMLImageElement> {
   })
 }
 
-export async function importWorksheetPage(file: File): Promise<string> {
+export function worksheetPages(worksheet: Worksheet) {
+  return [worksheet.image, ...(worksheet.extraPages ?? [])]
+}
+
+export async function importWorksheetPages(file: File): Promise<string[]> {
   if (!file.size || file.size > MAX_WORKSHEET_UPLOAD) {
     throw new Error('Choose a worksheet file between 1 byte and 8 MB.')
   }
   if (file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name))) {
-    const { renderPdfPage } = await import('./pdf-import')
-    return renderPdfPage(file, MAX_WORKSHEET_SIDE)
+    const { renderPdfPages } = await import('./pdf-import')
+    return renderPdfPages(file, MAX_WORKSHEET_SIDE, MAX_WORKSHEET_PAGES)
   }
   if (!['image/jpeg', 'image/png'].includes(file.type)) {
-    throw new Error('Choose a JPG, PNG or single-page PDF.')
+    throw new Error('Choose a JPG, PNG or PDF.')
   }
   const source = URL.createObjectURL(file)
   try {
@@ -63,7 +70,7 @@ export async function importWorksheetPage(file: File): Promise<string> {
     context.fillStyle = 'white'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.89)
+    return [canvas.toDataURL('image/jpeg', 0.89)]
   } finally {
     URL.revokeObjectURL(source)
   }

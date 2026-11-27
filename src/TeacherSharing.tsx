@@ -8,6 +8,7 @@ function SharingControls({ worksheet, getToken }: {
   worksheet: Worksheet | null
   getToken: () => Promise<string | null>
 }) {
+  const canPublish = !!worksheet && !worksheet.extraPages?.length
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [latest, setLatest] = useState<{ id: string; url: string }>()
   const [loading, setLoading] = useState(true)
@@ -42,10 +43,12 @@ function SharingControls({ worksheet, getToken }: {
 
   return <>
     <p className="field-help">
-      {worksheet ? `Publish a copy of the saved worksheet “${worksheet.title}”. Links expire after 7 days.` : 'Save the current worksheet to publish it.'}
+      {!worksheet ? 'Save the current worksheet to publish it.' : canPublish
+        ? `Publish a copy of the saved worksheet “${worksheet.title}”. Links expire after 7 days.`
+        : 'Assignment links currently accept one-page worksheets. You can open and export every page on this device.'}
     </p>
-    <button className="secondary full" disabled={!worksheet || loading || pending} onClick={() => {
-      if (!worksheet) return
+    <button className="secondary full" disabled={!canPublish || loading || pending} onClick={() => {
+      if (!canPublish) return
       void run(async token => {
         const published = await publishWorksheet(worksheet, token)
         setLatest({ id: published.id, url: assignmentUrl(published.token) })

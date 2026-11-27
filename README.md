@@ -17,7 +17,7 @@ npm run build
 - The student view opens with a five-question English and Hindi sample. Answer a few questions, reload to check the local draft, then review and download the PDF.
 - Use **Read question aloud** to hear the question through the browser's speech engine. Voice availability depends on the device.
 - In the sample's Garden Lab, predict what will happen, change the light or water, and run the two-pot model. Choose **Write what you noticed** to return to the answer. Teacher-uploaded worksheets have general prompts for noticing, connecting, and explaining.
-- In Teacher studio, import a JPG, PNG or single-page PDF up to 8 MB, enter the question text, and mark the question and answer areas. Reorder the questions if needed, then save on the same screen or preview as a student.
+- In Teacher studio, import a JPG, PNG, or PDF up to 8 MB and 12 pages. For each question, choose its page, enter its text, and mark the question and answer areas. Students can browse the full worksheet and export all pages in their original order.
 - **My worksheets** keeps the worksheets saved on this device. Start a new worksheet or search and reopen an existing one by title.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
 
@@ -32,6 +32,6 @@ The local demo runs without backend credentials. The optional classroom pilot us
 3. Set the Edge Function secrets `CLERK_JWT_KEY` (Clerk's instance public PEM key) and `PANNA_ALLOWED_ORIGINS` (comma-separated exact app origins such as `https://panna.example` and `http://localhost:5173`). Supabase supplies the function's project URL and service-role key. Keep the service-role key on the server.
 4. Copy `.env.example` to `.env.local`, provide the three public values and rebuild. Save and publish a blank worksheet from Teacher studio, then open the link in a signed-out browser. Confirm another teacher can't list or revoke it, and verify that reopening fails after the owner revokes it.
 
-Assignment links expire in seven days. Keep the issued URL when sharing it. The database stores a hash of the token, which means earlier links can be revoked from Teacher studio but their original URLs can't be shown again. Signed image URLs already issued can work for up to two minutes after revocation. Before a wider rollout, configure request rate limiting for the public function and separate backups for private Storage objects.
+Assignment links currently accept one-page worksheets and expire in seven days. Keep the issued URL when sharing it. The database stores a hash of the token, which means earlier links can be revoked from Teacher studio but their original URLs can't be shown again. Signed image URLs already issued can work for up to two minutes after revocation. Before a wider rollout, configure request rate limiting for the public function and separate backups for private Storage objects.
 
 `worksheet.ts` defines the worksheet model and normalized page coordinates. `TeacherEditor.tsx` creates a local worksheet, `TeacherSharing.tsx` manages published snapshots, and `pdf.ts` owns PDF export and answer placement.
