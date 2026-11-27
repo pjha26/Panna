@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardList, Download, Expand, FileText, GraduationCap, Leaf, Pencil, Share2, X } from 'lucide-react'
 import '@fontsource/noto-sans-devanagari/400.css'
+import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
 import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetPdf } from './pdf'
 import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, storeLocalWorksheet, type Region, type Worksheet } from './worksheet'
 import './styles.css'
+
+const TeacherSharing = lazy(() => import('./TeacherSharing'))
 
 function WorksheetImage({ worksheet, highlight }: { worksheet: Worksheet; highlight?: Region }) {
   return <div className="paper">
@@ -150,27 +153,63 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
   </main>
 }
 
+function SharedWorksheet({ token }: { token: string }) {
+  const [worksheet, setWorksheet] = useState<Worksheet>()
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    void openAssignment(token, controller.signal).then(
+      result => { if (!controller.signal.aborted) setWorksheet(result) },
+      cause => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'The worksheet could not be opened.')
+      },
+    )
+    return () => controller.abort()
+  }, [token, attempt])
+  return worksheet ? <StudentView key={worksheet.id} worksheet={worksheet} sample={false} /> :
+    <main className="loading-state">
+      {error ? <><p role="alert">{error}</p>{cloudEnabled && <button className="secondary full" onClick={() => {
+        setError('')
+        setAttempt(value => value + 1)
+      }}>Try again</button>}</> : <p role="status">Opening assignment…</p>}
+    </main>
+}
+
 function App() {
+  const [assignment, setAssignment] = useState(readAssignmentToken)
   const [sample, setSample] = useState<Worksheet>()
   const [custom, setCustom] = useState(loadLocalWorksheet)
   const [mode, setMode] = useState<'sample' | 'custom' | 'teacher'>('sample')
   const [error, setError] = useState(false)
-  useEffect(() => { void createSample().then(setSample, () => setError(true)) }, [])
+  useEffect(() => {
+    if (assignment === null) void createSample().then(setSample, () => setError(true))
+  }, [assignment])
   const worksheet = mode === 'custom' ? custom : sample
 
   return <>
     <header className="site-header">
       <div className="header-inner">
-        <button className="brand" onClick={() => setMode('sample')}><span className="brand-mark"><BookOpen size={22} aria-hidden="true" /></span><span>Page by Page</span></button>
-        <nav className="main-nav" aria-label="Workspace">
+        <button className="brand" onClick={() => {
+          if (assignment !== null) {
+            history.replaceState(null, '', location.pathname + location.search)
+            setAssignment(null)
+          }
+          setMode('sample')
+        }}><span className="brand-mark"><BookOpen size={22} aria-hidden="true" /></span><span>Page by Page</span></button>
+        {assignment === null && <nav className="main-nav" aria-label="Workspace">
           <button className={mode !== 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode !== 'teacher' ? 'page' : undefined}
             onClick={() => { if (mode === 'teacher') setMode(custom ? 'custom' : 'sample') }}><Leaf size={16} aria-hidden="true" /> Student view</button>
           <button className={mode === 'teacher' ? 'nav-button active' : 'nav-button'} aria-current={mode === 'teacher' ? 'page' : undefined}
             onClick={() => setMode('teacher')}><GraduationCap size={18} aria-hidden="true" /> Teacher studio</button>
-        </nav>
+        </nav>}
       </div>
     </header>
-    {mode === 'teacher' ? <TeacherEditor initial={custom} onOpen={next => {
+    {assignment !== null ? <SharedWorksheet key={assignment} token={assignment} /> :
+      mode === 'teacher' ? <TeacherEditor initial={custom} sharing={cloudEnabled && clerkKey &&
+        <Suspense fallback={<p className="field-help" role="status">Loading teacher sign-in…</p>}>
+          <TeacherSharing publishableKey={clerkKey} worksheet={custom} />
+        </Suspense>} onOpen={next => {
       storeLocalWorksheet(next)
       setCustom(next)
       setMode('custom')

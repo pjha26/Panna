@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { Check, FileImage, Plus, Trash2, Upload } from 'lucide-react'
 import { importWorksheetImage, regionStyle, type Question, type Region, type Worksheet } from './worksheet'
 
@@ -16,7 +16,11 @@ function point(event: PointerEvent<HTMLDivElement>) {
   return { x: clamp((event.clientX - bounds.left) / bounds.width), y: clamp((event.clientY - bounds.top) / bounds.height) }
 }
 
-export function TeacherEditor({ initial, onOpen }: { initial: Worksheet | null; onOpen: (worksheet: Worksheet) => void }) {
+export function TeacherEditor({ initial, onOpen, sharing }: {
+  initial: Worksheet | null
+  onOpen: (worksheet: Worksheet) => void
+  sharing?: ReactNode
+}) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [image, setImage] = useState(initial?.image ?? '')
   const [questions, setQuestions] = useState<DraftQuestion[]>(initial?.questions ?? [emptyQuestion()])
@@ -154,6 +158,7 @@ export function TeacherEditor({ initial, onOpen }: { initial: Worksheet | null; 
       {error && <p className="error-message" role="alert">{error}</p>}
       <button className="primary full" disabled={importing} onClick={openWorksheet}>Open in student view</button>
       <p className="field-help">This worksheet is saved in this browser.</p>
+      {sharing}
     </section>
     <section className="editor-page pane" aria-label="Worksheet page">
       <div className="preview-title"><FileImage size={19} aria-hidden="true" /><h2>Worksheet page</h2></div>

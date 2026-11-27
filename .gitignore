@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.local
 .npm-cache/
+.env
+.env.*
+!.env.example
+supabase/.temp/

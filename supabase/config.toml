@@ -1,0 +1,5 @@
+project_id = "panna"
+
+[functions.worksheet-links]
+# The function verifies Clerk teacher sessions and handles public link redemption.
+verify_jwt = false

@@ -119,6 +119,25 @@ dialog::backdrop{background:#23163076}
 .region-question{background:#a685e346;border-color:#714dbb}
 .region-answer{background:#70bda54a;border-color:#2c8467}
 .drawing{border-style:dashed}
+.sharing-panel {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 17px;
+}
+.assignment-copy { margin: 16px 0; }
+.assignment-copy .secondary { margin-top: 8px; }
+.assignment-list { padding: 0; margin: 14px 0 0; list-style: none; }
+.assignment-list li {
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.assignment-list .field-help { margin: 2px 0 0; }
+.assignment-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 @media(max-width:1070px){.student-layout{grid-template-columns:175px minmax(0,1fr) 198px;gap:19px}.question-card{padding:23px 20px}}
 @media(max-width:850px){.student-layout{grid-template-columns:165px minmax(0,1fr);gap:18px}.preview-pane{display:none}.mobile-preview{display:inline-flex}}
 @media(max-width:620px){

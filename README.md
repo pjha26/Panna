@@ -20,7 +20,15 @@ npm run build
 
 ## Backend
 
-The current build uses browser storage. The hosted classroom pilot will use **Clerk** for teacher identity and roles, **Supabase Postgres** for worksheet versions and assignment links, and **private Supabase Storage** for page images. A Supabase Edge Function will redeem expiring, revocable assignment links. Teacher-role checks and ownership rules belong in the database and storage policies. Student drafts and PDF generation stay on the device.
+The local demo runs without backend credentials. The optional classroom pilot uses **Clerk** for teacher sign-in and roles and **Supabase** for Postgres, private worksheet images, and a single Edge Function. Only signed-in teachers with the teacher role can publish or revoke their own links. Students can open an assignment link without an account. Answers and completed PDFs are generated on the student's device.
 
-`worksheet.ts` defines the shared worksheet model and normalized page coordinates. `TeacherEditor.tsx` creates those records. `pdf.ts` owns export and answer placement. The local app runs without backend credentials.
+### Connect the pilot
 
+1. Create a Clerk application, enable invite-only access and email-code sign-in, and invite your test teachers. Set `{"role":"teacher"}` in each teacher's **public metadata**. Configure Clerk's session claims with `{"metadata":"{{user.public_metadata}}"}`. Connect Clerk to Supabase as a third-party authentication provider.
+2. Apply the SQL migration under `supabase/migrations` to the Supabase project. Deploy `worksheet-links` using the checked-in `supabase/config.toml`. The function validates Clerk's signed session itself. Keep its gateway JWT setting aligned with the config so student link requests can reach it.
+3. Set the Edge Function secrets `CLERK_JWT_KEY` (Clerk's instance public PEM key) and `PANNA_ALLOWED_ORIGINS` (comma-separated exact app origins such as `https://panna.example` and `http://localhost:5173`). Supabase supplies the function's project URL and service-role key. Keep the service-role key on the server.
+4. Copy `.env.example` to `.env.local`, provide the three public values and rebuild. Publish a blank worksheet from Teacher studio, then open the link in a signed-out browser. Confirm another teacher can't list or revoke it, and verify that reopening fails after the owner revokes it.
+
+Assignment links expire in seven days. Keep the issued URL when sharing it. The database stores a hash of the token, which means earlier links can be revoked from Teacher studio but their original URLs can't be shown again. Signed image URLs already issued can work for up to two minutes after revocation. Before a wider rollout, configure request rate limiting for the public function and separate backups for private Storage objects.
+
+`worksheet.ts` defines the worksheet model and normalized page coordinates. `TeacherEditor.tsx` creates a local worksheet, `TeacherSharing.tsx` manages published snapshots, and `pdf.ts` owns PDF export and answer placement.
