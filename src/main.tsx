@@ -6,6 +6,7 @@ import '@fontsource/noto-sans-devanagari/400.css'
 import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './cloud'
 import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetPdf } from './pdf'
+import { ReadAloud } from './ReadAloud'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { createSample, loadAnswers, loadLocalWorksheet, regionStyle, storeAnswers, storeLocalWorksheet, type Region, type Worksheet } from './worksheet'
 import './styles.css'
@@ -121,6 +122,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
             }} />
           </div>}
           <div className="question-tools">
+            <ReadAloud prompt={question.prompt} />
             <details className="thinking-hint">
               <summary><Lightbulb size={17} aria-hidden="true" /> Need a starting point?</summary>
               <p lang={sample && index === 3 ? 'hi' : undefined}>{sample ? sampleHints[index] : 'Find one clue in the question. What does it make you think of?'}</p>

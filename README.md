@@ -15,6 +15,7 @@ npm run build
 ## Try the workflow
 
 - The student view opens with a five-question English and Hindi sample. Answer a few questions, reload to check the local draft, then review and download the PDF.
+- Use **Read question aloud** to hear the question through the browser's speech engine. Voice availability depends on the device.
 - In the sample's Garden Lab, predict what will happen, change the light or water, and run the two-pot model. Choose **Write what you noticed** to return to the answer. Teacher-uploaded worksheets have general prompts for noticing, connecting, and explaining.
 - In Teacher studio, import a JPG, PNG or single-page PDF up to 8 MB, enter the question text, and mark the question and answer areas. Reorder the questions if needed, then save on the same screen or preview as a student.
 - The PDF preserves the visual layout as an image. Answer text stays in this browser unless the student shares their exported file.
