@@ -11,7 +11,7 @@ import { Dictation } from './Dictation'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
 import { WorksheetMarkup } from './WorksheetMarkup'
-import { loadMarkup, storeMarkup, MAX_STROKES, type Stroke } from './markup'
+import { loadMarkup, storeMarkup, type Mark } from './markup'
 import { loadLibrary, saveLibraryEntry, type LibraryEntry } from './worksheet-library'
 import { createSample, loadAnswers, loadLocalWorksheet, storeAnswers, worksheetPages, type Worksheet } from './worksheet'
 import './styles.css'
@@ -28,8 +28,9 @@ const sampleHints = [
 
 function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: boolean }) {
   const [answers, setAnswers] = useState(() => loadAnswers(worksheet.id))
-  const [strokes, setStrokes] = useState(() => loadMarkup(worksheet.id))
-  const [undone, setUndone] = useState<Stroke[]>([])
+  const [marks, setMarks] = useState(() => loadMarkup(worksheet.id).filter(mark => mark.page < worksheetPages(worksheet).length))
+  const [past, setPast] = useState<{ marks: Mark[]; page: number }[]>([])
+  const [future, setFuture] = useState<{ marks: Mark[]; page: number }[]>([])
   const [marksSaved, setMarksSaved] = useState(true)
   const [index, setIndex] = useState(0)
   const [file, setFile] = useState<File>()
@@ -57,8 +58,8 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     try { storeAnswers(worksheet.id, answers); setSaved(true) } catch { setSaved(false) }
   }, [worksheet.id, answers])
   useEffect(() => {
-    try { storeMarkup(worksheet.id, strokes); setMarksSaved(true) } catch { setMarksSaved(false) }
-  }, [worksheet.id, strokes])
+    try { storeMarkup(worksheet.id, marks); setMarksSaved(true) } catch { setMarksSaved(false) }
+  }, [worksheet.id, marks])
 
   useEffect(() => {
     if (userNavigated.current) heading.current?.focus()
@@ -77,12 +78,19 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     dialog.current?.showModal()
   }
 
+  function reviseMarks(next: Mark[]) {
+    setPast(current => [...current.slice(-29), { marks, page: openPage }])
+    setFuture([])
+    setMarks(next)
+    setFile(undefined)
+  }
+
   async function makePdf() {
     setBusy(true)
     setError('')
     setStatus('')
     try {
-      const result = await exportWorksheetPdf(worksheet, answers, strokes)
+      const result = await exportWorksheetPdf(worksheet, answers, marks)
       setFile(result)
       downloadFile(result)
       setStatus('Your completed worksheet is ready.')
@@ -179,7 +187,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <div className="question-actions review-actions">
           <button className="primary" disabled={busy} onClick={() => void makePdf()}><Download size={17} aria-hidden="true" /> {busy ? 'Creating PDF…' : 'Download PDF'}</button>
           {canShare && <button className="secondary" onClick={() => void sharePdf()}><Share2 size={16} aria-hidden="true" /> Share PDF</button>}
-          {(completed > 0 || strokes.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
+          {(completed > 0 || marks.length > 0) && <button className="link-button clear-link" onClick={() => clearDialog.current?.showModal()}>Clear draft</button>}
         </div>
       </div>}
     </section>
@@ -198,23 +206,21 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
       </nav>}
       <WorksheetMarkup key={openPage} image={pages[openPage]} title={`${worksheet.title}, page ${openPage + 1}`}
         page={openPage} highlight={openPage === questionPage ? question?.questionRegion : undefined}
-        strokes={strokes} canRedo={undone.length > 0} saved={marksSaved}
-        onDraw={stroke => {
-          setStrokes(current => current.length < MAX_STROKES ? [...current, stroke] : current)
-          setUndone([])
-          setFile(undefined)
-        }} onUndo={() => {
-          const last = strokes.at(-1)
+        marks={marks} canUndo={past.length > 0} canRedo={future.length > 0} saved={marksSaved}
+        onChange={reviseMarks} onUndo={() => {
+          const last = past.at(-1)
           if (!last) return
-          setStrokes(strokes.slice(0, -1))
-          setUndone([...undone, last])
+          setMarks(last.marks)
+          setPast(past.slice(0, -1))
+          setFuture([...future, { marks, page: last.page }])
           setOpenPage(last.page)
           setFile(undefined)
         }} onRedo={() => {
-          const next = undone.at(-1)
+          const next = future.at(-1)
           if (!next) return
-          setStrokes([...strokes, next])
-          setUndone(undone.slice(0, -1))
+          setMarks(next.marks)
+          setPast([...past, { marks, page: next.page }])
+          setFuture(future.slice(0, -1))
           setOpenPage(next.page)
           setFile(undefined)
         }} />
@@ -222,7 +228,7 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
     <dialog ref={clearDialog} className="clear-dialog" aria-labelledby="clear-title">
       <h2 id="clear-title">Clear this draft?</h2><p className="muted">Your saved answers and marks for this worksheet will be removed from this device.</p>
       <div className="question-actions"><button className="secondary" onClick={() => clearDialog.current?.close()}>Cancel</button><button className="primary" onClick={() => {
-        setAnswers({}); setStrokes([]); setUndone([]); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
+        setAnswers({}); setMarks([]); setPast([]); setFuture([]); setFile(undefined); setError(''); setStatus(''); goTo(0); clearDialog.current?.close()
       }}>Clear draft</button></div>
     </dialog>
   </main>
