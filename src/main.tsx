@@ -7,6 +7,7 @@ import { clerkKey, cloudEnabled, openAssignment, readAssignmentToken } from './c
 import { TeacherEditor } from './TeacherEditor'
 import { downloadFile, exportWorksheetPdf } from './pdf'
 import { ReadAloud } from './ReadAloud'
+import { Dictation } from './Dictation'
 import { GardenLab, ThinkingTools } from './ThinkingLab'
 import { WorksheetLibrary } from './WorksheetLibrary'
 import { WorksheetMarkup } from './WorksheetMarkup'
@@ -149,6 +150,14 @@ function StudentView({ worksheet, sample }: { worksheet: Worksheet; sample: bool
         <textarea ref={answerField} id="student-answer" value={answers[question.id] ?? ''} maxLength={1200} placeholder="Write what you think and why…" onChange={event => {
           const value = event.target.value
           setAnswers(current => ({ ...current, [question.id]: value }))
+          setFile(undefined)
+        }} />
+        <Dictation key={question.id} prompt={question.prompt} onText={transcript => {
+          setAnswers(current => {
+            const written = current[question.id] ?? ''
+            const spacer = written && !/\s$/.test(written) ? ' ' : ''
+            return { ...current, [question.id]: (written + spacer + transcript).slice(0, 1200) }
+          })
           setFile(undefined)
         }} />
         <p className="draft-status" aria-live="polite">{saved ? <><Check size={15} aria-hidden="true" /> {completed ? 'Draft saved on this device' : 'Answers stay on this device'}</> : 'Draft could not be saved. Keep this tab open.'}</p>
